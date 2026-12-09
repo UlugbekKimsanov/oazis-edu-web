@@ -32,12 +32,23 @@ export function AuthModal({
   open,
   initialView = 'login',
   reason,
+  initialFirstName,
+  initialLastName,
+  allowGoogle = true,
   onClose,
   onAuthenticated,
 }: {
   open: boolean;
   initialView?: 'login' | 'register';
   reason?: string;
+  /** Ro'yxatdan o'tish formasini oldindan to'ldirish (masalan Telegram profilidan). */
+  initialFirstName?: string;
+  initialLastName?: string;
+  /**
+   * Google tugmasini ko'rsatish. Telegram kabi ichki WebView'larda Google OAuth
+   * bloklanadi (disallowed_useragent), shuning uchun u yerda o'chiriladi.
+   */
+  allowGoogle?: boolean;
   onClose: () => void;
   onAuthenticated: (user: AuthUser) => void;
 }) {
@@ -47,6 +58,9 @@ export function AuthModal({
     <AuthDialog
       initialView={initialView}
       reason={reason}
+      initialFirstName={initialFirstName}
+      initialLastName={initialLastName}
+      allowGoogle={allowGoogle}
       onClose={onClose}
       onAuthenticated={onAuthenticated}
     />
@@ -56,11 +70,17 @@ export function AuthModal({
 function AuthDialog({
   initialView,
   reason,
+  initialFirstName = '',
+  initialLastName = '',
+  allowGoogle,
   onClose,
   onAuthenticated,
 }: {
   initialView: 'login' | 'register';
   reason?: string;
+  initialFirstName?: string;
+  initialLastName?: string;
+  allowGoogle: boolean;
   onClose: () => void;
   onAuthenticated: (user: AuthUser) => void;
 }) {
@@ -71,8 +91,8 @@ function AuthDialog({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [usePassword, setUsePassword] = useState(false);
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
+  const [firstName, setFirstName] = useState(initialFirstName);
+  const [lastName, setLastName] = useState(initialLastName);
   const [phone, setPhone] = useState('+998 ');
   const [otp, setOtp] = useState('');
 
@@ -221,7 +241,7 @@ function AuthDialog({
   const title =
     view === 'otp' ? 'Kodni kiriting' : view === 'register' ? "Ro'yxatdan o'tish" : 'Kirish';
 
-  const googleBlock = GOOGLE_CLIENT_ID ? (
+  const googleBlock = GOOGLE_CLIENT_ID && allowGoogle ? (
     <>
       <div className="my-5 flex items-center gap-3 text-xs text-gray-400">
         <span className="h-px flex-1 bg-gray-200" />

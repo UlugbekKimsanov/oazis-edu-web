@@ -13,6 +13,7 @@ export function LeadForm({
   submitLabel,
   copy,
   autoFocusPhone = false,
+  initialName = '',
 }: {
   onSuccess?: () => void;
   nameLabel: string;
@@ -22,8 +23,10 @@ export function LeadForm({
   /** Telefon inputiga avtomatik fokus — faqat modal kontekstida yoqiladi,
    * inline formada sahifa ochilishida pastga sakrab ketmasligi uchun o'chiq. */
   autoFocusPhone?: boolean;
+  /** Ism maydonining boshlang'ich qiymati (masalan Telegram profilidan). */
+  initialName?: string;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState('+998 ');
   const [status, setStatus] = useState<Status>('idle');
   const [message, setMessage] = useState('');

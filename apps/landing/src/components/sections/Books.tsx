@@ -5,12 +5,11 @@ import { Button } from '../ui/Button';
 import { PurchasedBadge } from '../ui/PurchasedBadge';
 import { fileUrl, type ApiBook } from '../../lib/api';
 import { productKey, type PurchaseProduct } from '../../lib/auth';
-
-function categoryLabel(category?: string): string {
-  if (category === 'print') return 'Bosma';
-  if (category === 'digital') return 'Elektron';
-  return 'Kitob';
-}
+import {
+  bookCategoryLabel as categoryLabel,
+  bookPriceText,
+  isPaidBook,
+} from '../../lib/catalog';
 
 function BookCard({
   book,
@@ -27,11 +26,8 @@ function BookCard({
 }) {
   const cover = fileUrl(book.coverUrl);
   // Backend bilan bir xil qoida: bepul yoki narxsiz kitob uchun to'lov yo'q.
-  const isPaid = !book.isFree && Boolean(book.price && book.price > 0);
-  const priceText = book.isFree
-    ? 'Bepul'
-    : book.priceLabel ||
-      (book.price ? `${book.price.toLocaleString('ru-RU')} so'm` : '');
+  const isPaid = isPaidBook(book);
+  const priceText = bookPriceText(book);
   // Pullik va hali olinmagan kitobda butun karta xaridni boshlaydi (tugma shart emas).
   const canBuy = isPaid && !book.isPurchased;
   const product: PurchaseProduct = {

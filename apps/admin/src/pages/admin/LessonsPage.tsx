@@ -1993,7 +1993,10 @@ function LessonVideoPreview({ lesson, onChanged }: { lesson: Lesson; onChanged: 
   const status = lesson.videoLowStatus ?? null;
   const lowAvailable = status === 'READY' && !!lesson.videoUrlLow;
   const active = variant === 'low' && lowAvailable ? 'low' : 'original';
-  const src = fileUrl(active === 'low' ? lesson.videoUrlLow ?? undefined : lesson.videoUrl);
+  // Imzoli o'ynatish URL'i bo'lsa — o'sha (nginx muddatli havolani talab qiladi), aks holda nisbiy yo'l
+  const src = active === 'low'
+    ? fileUrl(lesson.videoLowPlayUrl || lesson.videoUrlLow || undefined)
+    : fileUrl(lesson.videoPlayUrl || lesson.videoUrl);
 
   const switchTo = (next: 'original' | 'low') => {
     if (next === active) return;

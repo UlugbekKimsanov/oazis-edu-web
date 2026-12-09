@@ -126,8 +126,32 @@ function GroupRoom({ course, token, myId, onBack }: RoomProps) {
     }
   };
 
-  const join = (url?: string) => {
-    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+  // Konferensiyaga kirish: backend ustozga moderator tokenli shaxsiy havola beradi
+  // (JaaS rejimida Jitsi ustozni moderator deb taniydi). Popup bloklanmasligi uchun
+  // oyna bosish paytida darhol ochiladi, havola kelgach unga yo'naltiriladi.
+  const join = async (msg: ChatMessage) => {
+    const win = window.open('about:blank', '_blank');
+    let url = msg.conferenceUrl;
+    if (msg.id != null) {
+      try {
+        const res = await api.get(`/chat/conference/${msg.id}/join`);
+        const personal = res.data?.data?.url as string | undefined;
+        if (personal) url = personal;
+      } catch {
+        // Server javob bermadi — umumiy havola bilan ochamiz.
+      }
+    }
+    if (!url) {
+      win?.close();
+      toast.error("Konferensiya havolasi topilmadi");
+      return;
+    }
+    if (win) {
+      win.opener = null;
+      win.location.href = url;
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
   };
 
   const renderConference = (msg: ChatMessage) => {
@@ -147,7 +171,7 @@ function GroupRoom({ course, token, myId, onBack }: RoomProps) {
             isStarted(msg) ? (
               <button
                 type="button"
-                onClick={() => join(msg.conferenceUrl)}
+                onClick={() => void join(msg)}
                 className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-green-700"
               >
                 <ExternalLink size={14} /> Qo'shilish
@@ -253,7 +277,7 @@ function GroupRoom({ course, token, myId, onBack }: RoomProps) {
           {isStarted(activeConference) ? (
             <button
               type="button"
-              onClick={() => join(activeConference.conferenceUrl)}
+              onClick={() => void join(activeConference)}
               className="flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-green-700"
             >
               <ExternalLink size={14} /> Qo'shilish

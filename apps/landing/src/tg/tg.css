@@ -1,0 +1,123 @@
+/*
+ * Telegram Mini App ranglari. Yorug' rejimda OAZIS brend ranglari (yalpiz fon, oq kartalar),
+ * qorong'i rejimda Telegram themeParams'dan kelgan CSS o'zgaruvchilari
+ * (telegram-web-app.js ularni <html>ga --tg-theme-* sifatida yozadi).
+ */
+:root {
+  --oz-bg: #e8f5ee;
+  --oz-card: #ffffff;
+  --oz-text: #1f2937;
+  --oz-hint: #6b7280;
+  --oz-border: #e5e7eb;
+  --oz-accent: #2e9e6e;
+  --oz-accent-soft: #e8f5ee;
+  --oz-bar: #ffffff;
+  --oz-safe-top: max(
+    env(safe-area-inset-top, 0px),
+    calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px))
+  );
+  --oz-safe-bottom: max(
+    env(safe-area-inset-bottom, 0px),
+    var(--tg-safe-area-inset-bottom, 0px)
+  );
+}
+
+:root[data-scheme='dark'] {
+  --oz-bg: var(--tg-theme-bg-color, #17212b);
+  --oz-card: var(--tg-theme-secondary-bg-color, #232e3c);
+  --oz-text: var(--tg-theme-text-color, #f5f5f5);
+  --oz-hint: var(--tg-theme-hint-color, #8b9aa7);
+  --oz-border: rgb(255 255 255 / 0.08);
+  --oz-accent: #3fb984;
+  --oz-accent-soft: rgb(46 158 110 / 0.18);
+  --oz-bar: var(--tg-theme-secondary-bg-color, #232e3c);
+}
+
+html,
+body {
+  background: var(--oz-bg);
+  color: var(--oz-text);
+  scroll-behavior: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  min-height: var(--tg-viewport-stable-height, 100vh);
+  overscroll-behavior-y: none;
+}
+
+/* iOS fokusda sahifani kattalashtirmasligi uchun inputlar kamida 16px. */
+input,
+select,
+textarea {
+  font-size: 16px !important;
+}
+
+.tg-card {
+  background: var(--oz-card);
+  color: var(--oz-text);
+}
+
+.tg-hint {
+  color: var(--oz-hint);
+}
+
+.tg-text {
+  color: var(--oz-text);
+}
+
+.tg-accent {
+  color: var(--oz-accent);
+}
+
+.tg-accent-soft {
+  background: var(--oz-accent-soft);
+}
+
+.tg-border {
+  border-color: var(--oz-border);
+}
+
+.tg-bar {
+  background: var(--oz-bar);
+  border-color: var(--oz-border);
+}
+
+.tg-safe-top {
+  padding-top: var(--oz-safe-top);
+}
+
+.tg-safe-bottom {
+  padding-bottom: var(--oz-safe-bottom);
+}
+
+@keyframes tg-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.tg-sheet {
+  animation: tg-sheet-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes tg-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.tg-skeleton {
+  background: var(--oz-border);
+  animation: tg-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-sheet,
+  .tg-skeleton {
+    animation: none;
+  }
+}

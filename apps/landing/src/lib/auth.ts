@@ -114,7 +114,8 @@ export function apiErrorMessage(
 
 // ── Auth so'rovlari ──────────────────────────────────────────────────
 
-function toAuthUser(data: unknown): AuthUser {
+/** Login javobini (`{ data: {...} }` yoki to'g'ridan-to'g'ri obyekt) `AuthUser`ga aylantiradi. */
+export function toAuthUser(data: unknown): AuthUser {
   const payload = (data && typeof data === 'object' && 'data' in data)
     ? (data as { data?: unknown }).data
     : data;
@@ -208,11 +209,13 @@ export async function createCheckoutToken(
   authToken: string,
   productType: ProductType,
   productId: number,
+  /** `'tg'` — to'lovdan keyin Telegram Mini App'ga (`/tg/`) qaytariladi. */
+  returnTo?: 'tg',
 ): Promise<string> {
   try {
     const res = await client.post(
       '/checkout-links',
-      { productType, productId },
+      returnTo ? { productType, productId, returnTo } : { productType, productId },
       { headers: { Authorization: `Bearer ${authToken}` } },
     );
     const data = (res.data as { data?: { token?: string } } | undefined)?.data;

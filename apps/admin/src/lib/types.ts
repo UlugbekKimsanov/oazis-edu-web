@@ -89,6 +89,14 @@ export interface Lesson {
   /** Tejamkor versiyani tayyorlash holati (server fonda transkod qiladi). */
   videoLowStatus?: VideoLowStatus | null;
   videoLowError?: string | null;
+  /**
+   * Faqat o'qish uchun (server hisoblaydi): videoni o'ynatish uchun muddatli imzoli
+   * ommaviy URL (`/files/...?md5=...&expires=...`). Saqlashda yuborilmaydi —
+   * formada videoUrl/videoUrlLow (nisbiy yo'l) ishlatiladi.
+   */
+  videoPlayUrl?: string | null;
+  /** Tejamkor versiyaning imzoli o'ynatish URL'i (faqat o'qish uchun). */
+  videoLowPlayUrl?: string | null;
 }
 
 export type VideoLowStatus = 'PENDING' | 'PROCESSING' | 'READY' | 'SKIPPED' | 'FAILED';

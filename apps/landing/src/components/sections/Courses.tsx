@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { PurchasedBadge } from '../ui/PurchasedBadge';
 import { fileUrl, type ApiCourse } from '../../lib/api';
 import { productKey, type PurchaseProduct } from '../../lib/auth';
+import { coursePriceText } from '../../lib/catalog';
 
 /** Jonli (admin paneldan boshqariladigan) kurs kartasi. */
 function ApiCourseCard({
@@ -24,10 +25,7 @@ function ApiCourseCard({
   onOwned: (product: PurchaseProduct) => void;
 }) {
   const cover = fileUrl(course.imageUrl || course.backgroundUrl);
-  const priceText = course.isPremium
-    ? course.priceLabel ||
-      (course.price ? `${course.price.toLocaleString('ru-RU')} so'm` : '')
-    : 'Bepul';
+  const priceText = coursePriceText(course);
   const gifts = course.giftBooks ?? [];
   const product: PurchaseProduct = { type: 'course', id: course.id, title: course.name };
   // Pullik va hali olinmagan kursda butun karta xaridni boshlaydi (tugma shart emas);
