@@ -60,10 +60,10 @@ function ApiCourseCard({
             alt={course.name}
             loading="lazy"
             decoding="async"
-            className="h-28 w-full rounded-xl object-cover"
+            className="aspect-[37/20] w-full rounded-xl object-cover"
           />
         ) : (
-          <div className="flex h-28 items-center justify-center rounded-xl bg-primary-light text-5xl">
+          <div className="flex aspect-[37/20] items-center justify-center rounded-xl bg-primary-light text-5xl">
             <span>{course.flagEmoji || '🎓'}</span>
           </div>
         )}

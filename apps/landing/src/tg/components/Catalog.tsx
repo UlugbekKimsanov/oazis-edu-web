@@ -45,10 +45,10 @@ export function CourseRow({ course, onOpen }: { course: ApiCourse; onOpen: () =>
           alt=""
           loading="lazy"
           decoding="async"
-          className="h-16 w-16 shrink-0 rounded-xl object-cover"
+          className="h-[60px] w-28 shrink-0 rounded-xl object-cover"
         />
       ) : (
-        <span className="tg-accent-soft flex h-16 w-16 shrink-0 items-center justify-center rounded-xl text-3xl">
+        <span className="tg-accent-soft flex h-[60px] w-28 shrink-0 items-center justify-center rounded-xl text-3xl">
           {course.flagEmoji || '🎓'}
         </span>
       )}
@@ -79,7 +79,7 @@ export function BookRow({ book, onOpen }: { book: ApiBook; onOpen: () => void })
       onClick={onOpen}
       className="tg-card flex min-h-[96px] w-full items-center gap-3 rounded-2xl p-3 text-left shadow-sm transition active:scale-[0.99]"
     >
-      <span className="tg-accent-soft flex h-20 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg">
+      <span className="tg-accent-soft flex h-[90px] w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg">
         {cover ? (
           <img
             src={cover}

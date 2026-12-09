@@ -87,7 +87,7 @@ export function CourseSheet({
   return (
     <Sheet label={course.name} onClose={onClose}>
       {cover ? (
-        <img src={cover} alt="" className="h-48 w-full object-cover" />
+        <img src={cover} alt="" className="aspect-[37/20] w-full object-cover" />
       ) : (
         <div className="tg-accent-soft flex h-40 items-center justify-center text-6xl">
           {course.flagEmoji || '🎓'}

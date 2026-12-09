@@ -60,7 +60,7 @@ function BookCard({
     >
       {/* Kurs kartasi bilan bir xil uslub: tepada rasm bloki, toifa, nom, meta, narx, tugma.
           Kitob muqovasi tik (3:4) bo'lgani uchun blok ichida to'liq, kesilmasdan ko'rsatiladi. */}
-      <div className="oz-card-media mb-4 flex h-36 items-center justify-center overflow-hidden rounded-xl bg-primary-light p-2">
+      <div className="oz-card-media mb-4 flex h-56 items-center justify-center overflow-hidden rounded-xl bg-primary-light p-2">
         {cover ? (
           <img
             src={cover}
