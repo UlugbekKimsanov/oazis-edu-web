@@ -28,13 +28,14 @@ import {
   type MyLibrary,
   type TelegramProfile,
 } from './api';
-import { haptic, inTelegram, initData, unsafeTelegramUser } from './telegram';
+import { canRequestContact, haptic, inTelegram, initData, unsafeTelegramUser } from './telegram';
 import { useBackButton, useColorScheme, useMainButton } from './hooks';
 import { BookList, CourseList } from './components/Catalog';
 import { BookSheet, CourseSheet } from './components/DetailSheets';
 import { MyCoursesTab } from './components/MyCourses';
 import { LeadTab } from './components/LeadTab';
 import { ResultSheet, type ResultTone } from './components/ResultSheet';
+import { TgAuthSheet } from './components/TgAuthSheet';
 
 type Tab = 'courses' | 'books' | 'my' | 'lead';
 type Detail = { kind: 'course'; course: ApiCourse } | { kind: 'book'; book: ApiBook };
@@ -75,6 +76,10 @@ export function TgApp() {
   // Telegram ichida backend javobini kutamiz (bog'langan bo'lsa avtomatik kirish).
   const [authReady, setAuthReady] = useState(!initData);
   const [tgProfile, setTgProfile] = useState<TelegramProfile | null>(null);
+  /** Bog'lanmagan, lekin raqam botga ulashilgan bo'lsa — ro'yxatdan o'tish tokeni. */
+  const [tgLink, setTgLink] = useState<{ registrationToken: string; phone?: string } | null>(null);
+  /** Telegram ichidagi asosiy kirish oynasi (raqamni ulashish / ism-familiya). */
+  const [tgAuthOpen, setTgAuthOpen] = useState(false);
   const authToken = user?.token ?? null;
 
   const [authOpen, setAuthOpen] = useState(false);
@@ -132,6 +137,9 @@ export function TgApp() {
           saveSession(res.user);
           setUser(res.user);
           return;
+        }
+        if (res.registrationToken) {
+          setTgLink({ registrationToken: res.registrationToken, phone: res.phone });
         }
         // Bog'lanmagan, lekin oldin saytda/Mini App'da kirgan bo'lsa — hozir bog'lab qo'yamiz.
         const existing = loadSession();
@@ -227,11 +235,17 @@ export function TgApp() {
   }, [authReady, authToken, refreshAll]);
 
   // ── Xarid ──────────────────────────────────────────────────────────
-  const openAuth = useCallback((view: 'login' | 'register', reason?: string) => {
-    setAuthView(view);
-    setAuthReason(reason);
-    setAuthOpen(true);
-  }, []);
+  // Mini App'da kirish faqat Telegram orqali: raqamni ulashish (yoki tayyor token bilan
+  // ism-familiya); `requestContact` yo'q bo'lsa — telefon + botdan kelgan kod (AuthModal).
+  const openAuth = useCallback(
+    (view: 'login' | 'register', reason?: string) => {
+      setAuthView(view);
+      setAuthReason(reason);
+      if (inTelegram && (tgLink || canRequestContact())) setTgAuthOpen(true);
+      else setAuthOpen(true);
+    },
+    [tgLink],
+  );
 
   const startCheckout = useCallback(
     async (product: PurchaseProduct, buyer: AuthUser) => {
@@ -279,6 +293,8 @@ export function TgApp() {
       saveSession(nextUser);
       setUser(nextUser);
       setAuthOpen(false);
+      setTgAuthOpen(false);
+      setTgLink(null);
       haptic('success');
       // Keyingi safar Mini App ochilganda kirish avtomatik bo'lishi uchun.
       if (initData) linkTelegramAccount(nextUser.token, initData).catch(() => undefined);
@@ -293,6 +309,7 @@ export function TgApp() {
 
   const closeAuth = useCallback(() => {
     setAuthOpen(false);
+    setTgAuthOpen(false);
     setPendingProduct(null);
   }, []);
   const closeCheckout = useCallback(() => setCheckoutToken(null), []);
@@ -384,7 +401,7 @@ export function TgApp() {
   // ── Telegram tugmalari ─────────────────────────────────────────────
   const backHandler: (() => void) | null = checkoutToken
     ? closeCheckout
-    : authOpen
+    : authOpen || tgAuthOpen
       ? closeAuth
       : notice
         ? closeNotice
@@ -409,7 +426,7 @@ export function TgApp() {
     : '';
   const mainButtonActive = useMainButton({
     text: detailPrice ? `Sotib olish · ${detailPrice}` : 'Sotib olish',
-    visible: detailBuyable && !authOpen && !checkoutToken && !notice,
+    visible: detailBuyable && !authOpen && !tgAuthOpen && !checkoutToken && !notice,
     loading: buyingKey !== null,
     onClick: () => {
       if (detail) handleBuy(detailProduct(detail));
@@ -641,9 +658,28 @@ export function TgApp() {
         initialFirstName={prefillFirst}
         initialLastName={prefillLast}
         allowGoogle={!inTelegram}
+        allowEmail={false}
+        initialMethod="telegram"
+        telegramContext={inTelegram ? 'miniapp' : 'web'}
         onClose={closeAuth}
         onAuthenticated={handleAuthenticated}
       />
+      {tgAuthOpen && (
+        <TgAuthSheet
+          reason={authReason}
+          registrationToken={tgLink?.registrationToken}
+          phone={tgLink?.phone}
+          initialFirstName={prefillFirst}
+          initialLastName={prefillLast}
+          onAuthenticated={handleAuthenticated}
+          onRegistrationToken={(registrationToken, phone) => setTgLink({ registrationToken, phone })}
+          onUsePhoneCode={() => {
+            setTgAuthOpen(false);
+            setAuthOpen(true);
+          }}
+          onClose={closeAuth}
+        />
+      )}
       {checkoutToken && <CheckoutOverlay token={checkoutToken} onClose={closeCheckout} />}
     </div>
   );

@@ -42,6 +42,12 @@ export interface TelegramWebAppAuth {
   linked: boolean;
   user: AuthUser | null;
   telegramUser: TelegramProfile | null;
+  /** Bog'lanmagan, lekin foydalanuvchi raqamini botga allaqachon ulashgan. */
+  phoneVerified: boolean;
+  /** Ulashilgan raqam (maskalangan bo'lishi mumkin). */
+  phone?: string;
+  /** Bor bo'lsa — faqat ism-familiya bilan `/auth/telegram/register` chaqiriladi. */
+  registrationToken?: string;
 }
 
 /**
@@ -54,15 +60,32 @@ export async function telegramWebAppAuth(initData: string): Promise<TelegramWebA
     | {
         success?: boolean;
         message?: string;
-        data?: { linked?: boolean; auth?: unknown; telegramUser?: TelegramProfile | null };
+        data?: {
+          linked?: boolean;
+          auth?: unknown;
+          telegramUser?: TelegramProfile | null;
+          phoneVerified?: boolean;
+          phone?: unknown;
+          registrationToken?: unknown;
+        };
       }
     | undefined;
   if (!env || env.success === false || !env.data) {
     throw new Error(env?.message || "Telegram orqali kirib bo'lmadi");
   }
-  const { linked, auth, telegramUser } = env.data;
+  const { linked, auth, telegramUser, phoneVerified, phone, registrationToken } = env.data;
   const user = linked && auth ? toAuthUser(auth) : null;
-  return { linked: user !== null, user, telegramUser: telegramUser ?? null };
+  return {
+    linked: user !== null,
+    user,
+    telegramUser: telegramUser ?? null,
+    phoneVerified: phoneVerified === true,
+    phone: typeof phone === 'string' && phone ? phone : undefined,
+    registrationToken:
+      user === null && typeof registrationToken === 'string' && registrationToken
+        ? registrationToken
+        : undefined,
+  };
 }
 
 /**

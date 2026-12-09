@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { GoogleButton } from './GoogleButton';
+import { TelegramAuthForm } from './TelegramAuthForm';
 import {
   GOOGLE_CLIENT_ID,
+  TELEGRAM_AUTH_FALLBACK_DEEPLINK,
   apiErrorMessage,
+  fetchTelegramAuthConfig,
   loginWithGoogle,
   loginWithOtp,
   loginWithPassword,
@@ -15,6 +18,7 @@ import {
 import { formatUzPhone, isCompleteUzPhone } from '../../lib/phone';
 
 type View = 'login' | 'register' | 'otp';
+export type AuthMethod = 'telegram' | 'email';
 
 const OTP_LENGTH = 5;
 const RESEND_SECONDS = 60;
@@ -24,8 +28,9 @@ const inputClass =
   'w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-800 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50';
 
 /**
- * Kirish / ro'yxatdan o'tish oynasi — mobil ilovadagi usullar bilan bir xil:
- * asosiy usul email (5 xonali kod yoki parol), qo'shimcha usul Google.
+ * Kirish / ro'yxatdan o'tish oynasi:
+ * asosiy usul — Telegram bot orqali (telefon + botdan kelgan kod),
+ * qo'shimcha usullar — email (5 xonali kod yoki parol) va Google.
  * `reason` — nima uchun kirish so'ralayotganini tushuntiradi (masalan xarid).
  */
 export function AuthModal({
@@ -35,11 +40,20 @@ export function AuthModal({
   initialFirstName,
   initialLastName,
   allowGoogle = true,
+  initialMethod = 'telegram',
+  telegramContext = 'web',
+  allowEmail = true,
   onClose,
   onAuthenticated,
 }: {
   open: boolean;
   initialView?: 'login' | 'register';
+  /** Qaysi usul bilan ochilsin (Telegram — asosiy). */
+  initialMethod?: AuthMethod;
+  /** `miniapp` — Telegram Mini App ichida: bot havolasi ochilmaydi, kod shu chatga keladi. */
+  telegramContext?: 'web' | 'miniapp';
+  /** `false` — faqat Telegram orqali (Mini App): email usuli ko'rsatilmaydi. */
+  allowEmail?: boolean;
   reason?: string;
   /** Ro'yxatdan o'tish formasini oldindan to'ldirish (masalan Telegram profilidan). */
   initialFirstName?: string;
@@ -61,6 +75,9 @@ export function AuthModal({
       initialFirstName={initialFirstName}
       initialLastName={initialLastName}
       allowGoogle={allowGoogle}
+      initialMethod={initialMethod}
+      telegramContext={telegramContext}
+      allowEmail={allowEmail}
       onClose={onClose}
       onAuthenticated={onAuthenticated}
     />
@@ -73,6 +90,9 @@ function AuthDialog({
   initialFirstName = '',
   initialLastName = '',
   allowGoogle,
+  initialMethod,
+  telegramContext,
+  allowEmail,
   onClose,
   onAuthenticated,
 }: {
@@ -81,10 +101,18 @@ function AuthDialog({
   initialFirstName?: string;
   initialLastName?: string;
   allowGoogle: boolean;
+  initialMethod: AuthMethod;
+  telegramContext: 'web' | 'miniapp';
+  allowEmail: boolean;
   onClose: () => void;
   onAuthenticated: (user: AuthUser) => void;
 }) {
   const [view, setView] = useState<View>(initialView);
+  const [method, setMethod] = useState<AuthMethod>(allowEmail ? initialMethod : 'telegram');
+  const [telegramEnabled, setTelegramEnabled] = useState(true);
+  const [deeplink, setDeeplink] = useState(TELEGRAM_AUTH_FALLBACK_DEEPLINK);
+  /** Ro'yxatdan o'tishda raqam bilan hisob allaqachon bor ekan — qisqa izohdan so'ng kiritamiz. */
+  const [existingUser, setExistingUser] = useState<AuthUser | null>(null);
   /** OTP qaysi oqim uchun yuborilgan: kirish yoki ro'yxatdan o'tish. */
   const [otpFor, setOtpFor] = useState<'login' | 'register'>(initialView);
 
@@ -100,10 +128,11 @@ function AuthDialog({
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
+  const closeRef = useRef(onClose);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') closeRef.current();
     };
     document.addEventListener('keydown', onKeyDown);
     document.body.style.overflow = 'hidden';
@@ -111,13 +140,55 @@ function AuthDialog({
       document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = '';
     };
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     if (resendIn <= 0) return;
     const timer = window.setTimeout(() => setResendIn((s) => s - 1), 1000);
     return () => window.clearTimeout(timer);
   }, [resendIn]);
+
+  useEffect(() => {
+    let active = true;
+    fetchTelegramAuthConfig().then((config) => {
+      if (!active) return;
+      setDeeplink(config.deeplink);
+      if (!config.enabled && allowEmail) {
+        setTelegramEnabled(false);
+        setMethod('email');
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [allowEmail]);
+
+  useEffect(() => {
+    if (!existingUser) return;
+    const timer = window.setTimeout(() => onAuthenticated(existingUser), 2500);
+    return () => window.clearTimeout(timer);
+  }, [existingUser, onAuthenticated]);
+
+  const handleTelegramAuthenticated = useCallback(
+    (user: AuthUser, existed?: boolean) => {
+      if (existed) setExistingUser(user);
+      else onAuthenticated(user);
+    },
+    [onAuthenticated],
+  );
+
+  // Izoh ko'rsatilayotganda yopish ham kirishni yakunlaydi (sessiya yo'qolmasin).
+  const handleClose = existingUser ? () => onAuthenticated(existingUser) : onClose;
+  useEffect(() => {
+    closeRef.current = handleClose;
+  });
+  const telegramActive = telegramEnabled && method === 'telegram';
+
+  const switchMethod = (next: AuthMethod) => {
+    setMethod(next);
+    setError(null);
+    setInfo(null);
+  };
 
   const switchView = (next: View) => {
     setView(next);
@@ -259,7 +330,7 @@ function AuthDialog({
       aria-modal="true"
       aria-labelledby="auth-modal-title"
       onMouseDown={(event) => {
-        if (event.currentTarget === event.target) onClose();
+        if (event.currentTarget === event.target) handleClose();
       }}
     >
       <div className="relative my-auto w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl">
@@ -269,7 +340,7 @@ function AuthDialog({
         <span className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-white/10" />
         <button
           type="button"
-          onClick={onClose}
+          onClick={handleClose}
           className="absolute right-3 top-3 z-10 rounded-full p-2 text-white/80 transition hover:bg-white/15 hover:text-white"
           aria-label="Yopish"
         >
@@ -306,7 +377,34 @@ function AuthDialog({
         </div>
 
         <div className="px-6 pb-6 pt-5 sm:px-8 sm:pb-8">
-        {view === 'login' && (
+        {existingUser && (
+          <div role="status" className="flex flex-col gap-4">
+            <p className="rounded-2xl bg-primary/5 px-4 py-3 text-sm leading-6 text-gray-700 ring-1 ring-primary/15">
+              Bu raqam bilan hisob allaqachon mavjud ekan — hisobingizga kirdingiz.
+            </p>
+            <Button type="button" onClick={() => onAuthenticated(existingUser)}>
+              Davom etish
+            </Button>
+          </div>
+        )}
+
+        {!existingUser && telegramActive && (view === 'login' || view === 'register') && (
+          <>
+            <TelegramAuthForm
+              key={view}
+              mode={view}
+              context={telegramContext}
+              deeplink={deeplink}
+              inputClass={inputClass}
+              initialFirstName={firstName}
+              initialLastName={lastName}
+              onAuthenticated={handleTelegramAuthenticated}
+            />
+            {googleBlock}
+          </>
+        )}
+
+        {!existingUser && !telegramActive && view === 'login' && (
           <>
             <form onSubmit={handleLoginSubmit} className="flex flex-col gap-4" noValidate>
               <label className="space-y-1.5">
@@ -361,7 +459,7 @@ function AuthDialog({
           </>
         )}
 
-        {view === 'register' && (
+        {!existingUser && !telegramActive && view === 'register' && (
           <>
             <form onSubmit={handleRegisterSubmit} className="flex flex-col gap-4" noValidate>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -480,7 +578,25 @@ function AuthDialog({
           </p>
         )}
 
-        {view !== 'otp' && (
+        {!existingUser && view !== 'otp' && telegramEnabled && allowEmail && (
+          <p className="mt-5 text-center text-sm">
+            <button
+              type="button"
+              className="font-medium text-primary hover:underline"
+              onClick={() => switchMethod(method === 'telegram' ? 'email' : 'telegram')}
+            >
+              {method === 'telegram'
+                ? view === 'register'
+                  ? "Email orqali ro'yxatdan o'tish"
+                  : 'Email orqali kirish'
+                : view === 'register'
+                  ? "Telegram orqali ro'yxatdan o'tish"
+                  : 'Telegram orqali kirish'}
+            </button>
+          </p>
+        )}
+
+        {!existingUser && view !== 'otp' && (
           <p className="mt-6 text-center text-sm text-gray-500">
             {view === 'login' ? "Hisob yo'qmi? " : 'Hisobingiz bormi? '}
             <button

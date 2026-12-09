@@ -34,6 +34,11 @@ interface TelegramBackButton {
   offClick(callback: () => void): void;
 }
 
+/** `contactRequested` hodisasi: foydalanuvchi raqamini ulashdimi. */
+export interface ContactRequestedEvent {
+  status: 'sent' | 'cancelled';
+}
+
 export interface TelegramWebApp {
   initData: string;
   initDataUnsafe: { user?: TelegramWebAppUser; start_param?: string };
@@ -47,8 +52,12 @@ export interface TelegramWebApp {
   setBackgroundColor?(color: string): void;
   setBottomBarColor?(color: string): void;
   disableVerticalSwipes?(): void;
+  onEvent(event: 'contactRequested', callback: (event: ContactRequestedEvent) => void): void;
   onEvent(event: string, callback: () => void): void;
+  offEvent(event: 'contactRequested', callback: (event: ContactRequestedEvent) => void): void;
   offEvent(event: string, callback: () => void): void;
+  /** Bot API 6.9+: foydalanuvchidan telefon raqamini botga ulashishni so'raydi. */
+  requestContact?(callback?: (shared: boolean) => void): void;
   BackButton: TelegramBackButton;
   MainButton: TelegramBottomButton;
   HapticFeedback?: {
@@ -81,6 +90,42 @@ export function supports(version: string): boolean {
     return webApp.isVersionAtLeast(version);
   } catch {
     return false;
+  }
+}
+
+/** Mini App ichidan raqamni botga ulashish (`requestContact`) mavjudmi. */
+export function canRequestContact(): boolean {
+  return supports('6.9') && typeof webApp?.requestContact === 'function';
+}
+
+/**
+ * Raqamni ulashishni so'raydi. `onResult(true)` — ulashildi, `false` — rad etildi.
+ * Ba'zi mijozlar natijani callback orqali, ba'zilari `contactRequested` hodisasi orqali
+ * beradi — ikkalasi ham tinglanadi, natija bir marta qaytadi.
+ */
+export function requestContact(onResult: (shared: boolean) => void): void {
+  const app = webApp;
+  if (!app || !canRequestContact()) {
+    onResult(false);
+    return;
+  }
+  let done = false;
+  const finish = (shared: boolean) => {
+    if (done) return;
+    done = true;
+    try {
+      app.offEvent('contactRequested', onEvent);
+    } catch {
+      // e'tiborsiz
+    }
+    onResult(shared);
+  };
+  const onEvent = (event: ContactRequestedEvent) => finish(event?.status === 'sent');
+  try {
+    app.onEvent('contactRequested', onEvent);
+    app.requestContact?.((shared) => finish(Boolean(shared)));
+  } catch {
+    finish(false);
   }
 }
 

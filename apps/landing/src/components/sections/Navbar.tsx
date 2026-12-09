@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { LogOut, Menu, UserRound, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, LogOut, Menu, UserRound, X } from 'lucide-react';
+import { TelegramLinkControl } from '../auth/TelegramLinkControl';
 import type { LandingContent } from '../../data/landing';
 import { displayName, type AuthUser } from '../../lib/auth';
 import { Container } from '../ui/Container';
@@ -20,7 +21,26 @@ export function Navbar({
   onLogout: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountRef = useRef<HTMLDivElement | null>(null);
   const { logo, links, ctaLabel, menuLabel } = navbar;
+
+  // Profil menyusi tashqarida bosilganda yoki Escape bilan yopiladi.
+  useEffect(() => {
+    if (!accountOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (!accountRef.current?.contains(event.target as Node)) setAccountOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAccountOpen(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [accountOpen]);
 
   return (
     <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/90 backdrop-blur">
@@ -37,13 +57,43 @@ export function Navbar({
           ))}
           {user ? (
             <div className="flex items-center gap-2">
-              <span
-                className="inline-flex max-w-40 items-center gap-2 rounded-xl bg-primary-light px-3 py-2 text-sm font-semibold text-primary"
-                title={user.email}
-              >
-                <UserRound className="h-4 w-4 shrink-0" />
-                <span className="truncate">{displayName(user)}</span>
-              </span>
+              <div ref={accountRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setAccountOpen((v) => !v)}
+                  aria-expanded={accountOpen}
+                  aria-haspopup="true"
+                  className="inline-flex max-w-48 items-center gap-2 rounded-xl bg-primary-light px-3 py-2 text-sm font-semibold text-primary"
+                  title={user.email}
+                >
+                  <UserRound className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{displayName(user)}</span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 transition ${accountOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+                {accountOpen && (
+                  <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-2xl border border-gray-100 bg-white p-4 shadow-xl">
+                    <p className="truncate font-semibold text-gray-900">{displayName(user)}</p>
+                    {(user.email || user.phone) && (
+                      <p className="truncate text-xs text-gray-500">{user.email || user.phone}</p>
+                    )}
+                    <div className="mt-3 border-t border-gray-100 pt-3">
+                      <TelegramLinkControl token={user.token} onSessionExpired={onLogout} />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        onLogout();
+                      }}
+                      className="mt-3 inline-flex w-full items-center gap-2 border-t border-gray-100 pt-3 text-sm font-medium text-gray-600 hover:text-gray-900"
+                    >
+                      <LogOut className="h-4 w-4" /> Chiqish
+                    </button>
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={onLogout}
@@ -106,7 +156,13 @@ export function Navbar({
                   Chiqish
                 </button>
               </div>
-            ) : (
+            ) : null}
+            {user && (
+              <div className="rounded-xl border border-gray-100 px-4 py-3">
+                <TelegramLinkControl token={user.token} onSessionExpired={onLogout} />
+              </div>
+            )}
+            {!user && (
               <Button
                 variant="outline"
                 className="w-full"

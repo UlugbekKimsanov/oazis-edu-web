@@ -175,6 +175,101 @@ export async function loginWithGoogle(idToken: string): Promise<AuthUser> {
   return toAuthUser(res.data);
 }
 
+// ── Telegram bot orqali kirish (telefon + botdan kelgan 5 xonali kod) ──
+
+/** Bot sozlamasi kelmasa ishlatiladigan havola. */
+export const TELEGRAM_AUTH_FALLBACK_DEEPLINK = 'https://t.me/oaziseducation_bot?start=auth';
+
+export interface TelegramAuthConfig {
+  /** `false` — backend Telegram orqali kirishni o'chirgan. */
+  enabled: boolean;
+  botUsername?: string;
+  deeplink: string;
+}
+
+function unwrapData(data: unknown): unknown {
+  return data && typeof data === 'object' && 'data' in data
+    ? (data as { data?: unknown }).data
+    : data;
+}
+
+/** `GET /auth/telegram/config`. Xatoda — standart bot havolasi (usul yoqilgan deb hisoblanadi). */
+export async function fetchTelegramAuthConfig(): Promise<TelegramAuthConfig> {
+  try {
+    const res = await client.get('/auth/telegram/config', { timeout: 8000 });
+    const raw = unwrapData(res.data) as
+      | { enabled?: unknown; botUsername?: unknown; deeplink?: unknown }
+      | null
+      | undefined;
+    const deeplink =
+      typeof raw?.deeplink === 'string' && /^https:\/\/t\.me\//i.test(raw.deeplink)
+        ? raw.deeplink
+        : TELEGRAM_AUTH_FALLBACK_DEEPLINK;
+    return {
+      enabled: raw?.enabled !== false,
+      botUsername: typeof raw?.botUsername === 'string' ? raw.botUsername : undefined,
+      deeplink,
+    };
+  } catch {
+    return { enabled: true, deeplink: TELEGRAM_AUTH_FALLBACK_DEEPLINK };
+  }
+}
+
+/** Maskalangan `+998 90 123 45 67` → `+998901234567`. */
+export function toE164UzPhone(masked: string): string {
+  return `+${masked.replace(/\D/g, '')}`;
+}
+
+export type TelegramVerifyResult =
+  | { registered: true; user: AuthUser }
+  | { registered: false; registrationToken: string; firstName: string; lastName: string };
+
+/** `POST /auth/telegram/verify` — botdan kelgan kodni tekshiradi. */
+export async function verifyTelegramCode(phone: string, code: string): Promise<TelegramVerifyResult> {
+  const res = await client.post('/auth/telegram/verify', { phone, code, mobile: false });
+  const raw = unwrapData(res.data) as
+    | {
+        registered?: boolean;
+        auth?: unknown;
+        registrationToken?: unknown;
+        firstName?: unknown;
+        lastName?: unknown;
+      }
+    | null
+    | undefined;
+  if (!raw) throw new Error("Server noto'g'ri javob qaytardi");
+  if (raw.registered) return { registered: true, user: toAuthUser(raw.auth) };
+  if (typeof raw.registrationToken !== 'string' || !raw.registrationToken) {
+    throw new Error("Server noto'g'ri javob qaytardi");
+  }
+  return {
+    registered: false,
+    registrationToken: raw.registrationToken,
+    firstName: typeof raw.firstName === 'string' ? raw.firstName : '',
+    lastName: typeof raw.lastName === 'string' ? raw.lastName : '',
+  };
+}
+
+export interface TelegramRegisterPayload {
+  registrationToken: string;
+  firstName: string;
+  lastName: string;
+  email?: string;
+}
+
+/** `POST /auth/telegram/register` — tasdiqlangan raqam bilan yangi hisob ochadi. */
+export async function registerWithTelegram(payload: TelegramRegisterPayload): Promise<AuthUser> {
+  const body: Record<string, unknown> = {
+    registrationToken: payload.registrationToken,
+    firstName: payload.firstName,
+    lastName: payload.lastName,
+    mobile: false,
+  };
+  if (payload.email) body.email = payload.email;
+  const res = await client.post('/auth/telegram/register', body);
+  return toAuthUser(res.data);
+}
+
 /**
  * Kirgan foydalanuvchini bepul kursga yozadi (mobil ilovadagi "Boshlash" bilan bir xil
  * `POST /api/v1/courses/{id}/enroll`) — kurs ilovada "Mening kurslarim"da tayyor turadi.
@@ -226,5 +321,48 @@ export async function createCheckoutToken(
       throw new SessionExpiredError();
     }
     throw error;
+  }
+}
+
+// ── Kirgan hisobga Telegram'ni ulash ─────────────────────────────────
+
+export interface TelegramLinkStatus {
+  linked: boolean;
+  /** Botni ochib ulashni yakunlash havolasi (qisqa muddatli). */
+  deeplink?: string;
+}
+
+function rethrowUnauthorized(error: unknown): never {
+  if (axios.isAxiosError(error) && error.response?.status === 401) {
+    throw new SessionExpiredError();
+  }
+  throw error;
+}
+
+/** `GET /telegram/link` (JWT) — ulanganmi va ulash havolasi. */
+export async function getTelegramLinkStatus(authToken: string): Promise<TelegramLinkStatus> {
+  try {
+    const res = await client.get('/telegram/link', {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const raw = unwrapData(res.data) as { linked?: unknown; deeplink?: unknown } | null | undefined;
+    return {
+      linked: raw?.linked === true,
+      deeplink:
+        typeof raw?.deeplink === 'string' && /^https:\/\/t\.me\//i.test(raw.deeplink)
+          ? raw.deeplink
+          : undefined,
+    };
+  } catch (error) {
+    rethrowUnauthorized(error);
+  }
+}
+
+/** `DELETE /telegram/link` (JWT) — Telegram akkauntini hisobdan uzadi. */
+export async function unlinkTelegram(authToken: string): Promise<void> {
+  try {
+    await client.delete('/telegram/link', { headers: { Authorization: `Bearer ${authToken}` } });
+  } catch (error) {
+    rethrowUnauthorized(error);
   }
 }
