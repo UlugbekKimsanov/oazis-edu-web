@@ -106,6 +106,16 @@ export interface ApiBook {
   coverUrl?: string;
   /** Kirgan foydalanuvchi shu kitobni sotib olganmi (token bilan so'ralganda). */
   isPurchased?: boolean;
+  /** Saytda sotuvdami (admin panel). Yo'q bo'lsa (eski backend) — sotuvda. */
+  onSale?: boolean;
+}
+
+/**
+ * Kitob sayt katalogida ko'rsatiladimi: sotuvda bo'lsa yoki foydalanuvchi uni
+ * avval sotib olgan bo'lsa ("Sotib olingan" holati saqlanadi).
+ */
+export function isBookListed(book: ApiBook): boolean {
+  return book.onSale !== false || !!book.isPurchased;
 }
 
 function unwrapList<T>(data: unknown): T[] {

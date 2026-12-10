@@ -4,6 +4,7 @@ import {
   fetchBooks,
   fetchCourses,
   fetchLandingContent,
+  isBookListed,
   type ApiBook,
   type ApiCourse,
 } from './lib/api';
@@ -121,6 +122,9 @@ function App() {
       active = false;
     };
   }, [authToken, booksRefreshKey]);
+  // "Kitoblar" bo'limi faqat sotuvdagi (yoki sotib olingan) kitoblarni ko'rsatadi;
+  // Bonuslar esa sovg'a kitob muqovasini to'liq ro'yxatdan oladi.
+  const listedBooks = useMemo(() => books.filter(isBookListed), [books]);
 
   // Bonuslar: sotuvdagi kurslarga admin biriktirgan HAQIQIY sovg'a kitoblar.
   const giftItems = useMemo<GiftBookItem[]>(() => {
@@ -413,7 +417,7 @@ function App() {
         />
         <Bonuses title={content.bonusTitle} text={content.bonusText} gifts={giftItems} />
         <Books
-          books={books}
+          books={listedBooks}
           buyingKey={buyingKey}
           onBuy={handleBuy}
           onFree={handleFree}

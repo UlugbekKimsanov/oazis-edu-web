@@ -176,6 +176,7 @@ export interface Book {
   images?: string | null; // galereya rasmlari — JSON array string (nisbiy yo'llar)
   deliveryType?: 'FREE' | 'NEGOTIABLE' | 'PAID'; // bosma kitoblar uchun
   deliveryPrice?: number;                        // PAID bo'lsa — yetkazib berish narxi
+  onSale?: boolean;                              // saytda (landing + Telegram Mini App) sotuvda; yo'q bo'lsa — sotuvda
 }
 
 export interface StudentProgress {

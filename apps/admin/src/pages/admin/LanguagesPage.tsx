@@ -14,6 +14,7 @@ import { apiErrorMessage } from '../../lib/errors';
 import { formatNumber } from '../../lib/format';
 import { confirmDialog, toast } from '../../stores/ui-store';
 import type { Language, Course } from '../../lib/types';
+import LanguagesPageBackgroundCard from './LanguagesPageBackgroundCard';
 
 type StatusFilter = 'all' | 'enabled' | 'disabled';
 
@@ -26,6 +27,18 @@ const ZOOM_MIN = 0.4;
 const ZOOM_MAX = 1.5;
 const PHONE_W = 390;
 const PHONE_H = 844;
+
+// Modal (max-h 90vh) ichida telefondan boshqa hamma narsa egallaydigan taxminiy balandlik:
+// sarlavha + padding + zoom paneli + pastki fon boshqaruvi.
+const MODAL_CHROME_PX = 290;
+
+/** Telefon modalga scroll'siz to'liq sig'adigan masshtab. */
+function fitZoom(extraPx = 0): number {
+  if (typeof window === 'undefined') return 0.75;
+  const avail = window.innerHeight * 0.9 - MODAL_CHROME_PX - extraPx;
+  const z = Math.floor((avail / PHONE_H) * 100) / 100;
+  return Math.min(1, Math.max(ZOOM_MIN, z));
+}
 
 function formatBytes(n: number): string {
   if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
@@ -57,7 +70,7 @@ export default function LanguagesPage() {
 
   // Tahrirlash (qalamcha) modali — background + preview bir joyda
   const [editId, setEditId] = useState<number | null>(null);
-  const [zoom, setZoom] = useState(0.75);
+  const [zoom, setZoom] = useState(() => fitZoom());
   const [showCards, setShowCards] = useState(true);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingUrl, setPendingUrl] = useState<string | null>(null); // tanlangan (hali saqlanmagan) rasm
@@ -151,7 +164,8 @@ export default function LanguagesPage() {
   };
 
   const openEdit = (lang: Language) => {
-    setZoom(0.75);
+    // O'chirilgan til uchun telefon ustida qo'shimcha ogohlantirish qatori chiqadi.
+    setZoom(fitZoom(lang.enabled ? 0 : 48));
     setShowCards(true);
     setPendingFile(null);
     setPendingUrl(null);
@@ -258,6 +272,8 @@ export default function LanguagesPage() {
           </>
         }
       />
+
+      <LanguagesPageBackgroundCard />
 
       <DataTable
         columns={[
@@ -462,9 +478,9 @@ export default function LanguagesPage() {
               </div>
             )}
 
-            {/* iPhone 12 Pro (390 × 844) — zoom butun qurilmani kattalashtiradi.
-                Tashqi blok masshtablangan haqiqiy o'lchamni egallaydi — ortiqcha bo'sh scroll bo'lmaydi. */}
-            <div className="overflow-auto" style={{ maxHeight: '58vh' }}>
+            {/* iPhone 12 Pro (390 × 844) — ochilganda ekranga to'liq sig'adigan masshtab (fitZoom).
+                Tashqi blok masshtablangan haqiqiy o'lchamni egallaydi; faqat qo'lda kattalashtirilsa scroll chiqadi. */}
+            <div className="overflow-auto">
               <div className="relative mx-auto" style={{ width: PHONE_W * zoom, height: PHONE_H * zoom }}>
                 <div className="absolute left-0 top-0" style={{ transform: `scale(${zoom})`, transformOrigin: 'top left' }}>
                   <PhoneFrame>

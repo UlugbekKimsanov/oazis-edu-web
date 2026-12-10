@@ -36,6 +36,7 @@ interface BookForm {
   language: string;
   deliveryType: DeliveryType;
   deliveryPrice: string;
+  onSale: boolean; // saytda sotuvda
 }
 
 type FieldErrors = Partial<Record<'title' | 'author' | 'price' | 'deliveryPrice', string>>;
@@ -59,8 +60,11 @@ const labelCls = 'block text-sm font-medium text-gray-700 mb-1';
 
 const emptyForm = (language = ''): BookForm => ({
   title: '', author: '', category: 'digital', description: '', price: '', isFree: false,
-  emoji: '📚', pages: '', language, deliveryType: 'FREE', deliveryPrice: '',
+  emoji: '📚', pages: '', language, deliveryType: 'FREE', deliveryPrice: '', onSale: true,
 });
+
+// `onSale` yo'q (V49 dan oldingi backend) — kitob sotuvda deb hisoblanadi
+const isOnSale = (b: AdminBook) => b.onSale !== false;
 
 const unwrap = <T,>(res: { data: unknown }): T => {
   const body = res.data as { data?: T } | T;
@@ -190,6 +194,45 @@ export default function BooksPage() {
     );
   };
 
+  // Saytda sotuv holatini almashtirish (qator switch'i) — bir kitob uchun bir vaqtda bitta so'rov
+  const [saleBusyIds, setSaleBusyIds] = useState<Set<number>>(() => new Set());
+  const saleBusyRef = useRef(new Set<number>());
+  const setSaleBusy = (id: number, on: boolean) => {
+    if (on) saleBusyRef.current.add(id);
+    else saleBusyRef.current.delete(id);
+    setSaleBusyIds(new Set(saleBusyRef.current));
+  };
+
+  const toggleOnSale = async (book: AdminBook) => {
+    if (saleBusyRef.current.has(book.id)) return;
+    const next = !isOnSale(book);
+    setSaleBusy(book.id, true);
+    try {
+      if (!next) {
+        const ok = await confirmDialog({
+          title: `«${book.title}» sotuvdan olinsinmi?`,
+          message:
+            "Kitob saytdagi (oazisedu.uz va Telegram Mini App) kitoblar ro'yxatidan yo'qoladi va unga yangi to'lov qilib bo'lmaydi. " +
+            "Avval sotib olganlar kitobni saqlab qoladi. Istalgan payt qayta sotuvga chiqarish mumkin.",
+          confirmText: 'Sotuvdan olish',
+          danger: true,
+        });
+        if (!ok) return;
+      }
+      // Optimistik yangilash — xato bo'lsa orqaga qaytariladi
+      setBooks((prev) => prev.map((b) => (b.id === book.id ? { ...b, onSale: next } : b)));
+      try {
+        await api.patch(`/admin/books/${book.id}/on-sale`, null, { params: { onSale: next } });
+        toast.success(next ? `«${book.title}» saytda sotuvga chiqarildi` : `«${book.title}» sotuvdan olindi`);
+      } catch (e) {
+        setBooks((prev) => prev.map((b) => (b.id === book.id ? { ...b, onSale: !next } : b)));
+        toast.error(apiErrorMessage(e, `«${book.title}» sotuv holatini o'zgartirib bo'lmadi.`));
+      }
+    } finally {
+      setSaleBusy(book.id, false);
+    }
+  };
+
   const requestId = useRef(0);
   // Yaratilgan object URL'lar — sahifadan chiqishda ham bo'shatiladi
   const objectUrls = useRef(new Set<string>());
@@ -292,6 +335,7 @@ export default function BooksPage() {
       emoji: item.emoji || '📚', pages: item.pages || '', language: item.language || '',
       deliveryType: item.deliveryType || 'FREE',
       deliveryPrice: item.deliveryPrice ? String(item.deliveryPrice) : '',
+      onSale: isOnSale(item),
     });
     setModalOpen(true);
   };
@@ -365,6 +409,7 @@ export default function BooksPage() {
       language: form.language,
       deliveryType: isPrint ? form.deliveryType : null,
       deliveryPrice: isPrint && form.deliveryType === 'PAID' ? Number(form.deliveryPrice) : null,
+      onSale: form.onSale,
       // PUT quyidagi maydonlarni ham body'dagi qiymat bilan ustiga yozadi — yuborilmasa
       // kitob fayli (filePath), muqova ranglari va h.k. NULL bo'lib qoladi.
       ...(editItem ? {
@@ -651,6 +696,14 @@ export default function BooksPage() {
               )}
             </div>
           )},
+          { key: 'onSale', label: 'Saytda', render: (b) => (
+            <span
+              className={`text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap ${isOnSale(b) ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}
+              title={isOnSale(b) ? "Saytda ko'rinadi va sotib olish mumkin" : "Saytda ko'rinmaydi, yangi to'lov qabul qilinmaydi"}
+            >
+              {isOnSale(b) ? 'Sotuvda' : 'Sotuvda emas'}
+            </span>
+          )},
           { key: 'rating', label: 'Reyting', render: (b) => (
             <span className="whitespace-nowrap">
               ⭐ {typeof b.rating === 'number' ? b.rating.toFixed(1) : '—'}{' '}
@@ -687,8 +740,33 @@ export default function BooksPage() {
         actions={(b) => {
           const giftCount = gifts.links.filter((l) => l.bookId === b.id).length;
           const isPrint = b.category === 'print';
+          const onSale = isOnSale(b);
+          const saleBusy = saleBusyIds.has(b.id);
           return (
           <>
+            {/* Saytda sotuv holati: switch */}
+            <button
+              type="button"
+              onClick={() => void toggleOnSale(b)}
+              disabled={saleBusy}
+              role="switch"
+              aria-checked={onSale}
+              aria-busy={saleBusy || undefined}
+              aria-label={`${b.title} — ${onSale ? 'sotuvdan olish' : 'sotuvga chiqarish'}`}
+              className={
+                'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-wait ' +
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/40 ' +
+                (onSale ? 'bg-green-500' : 'bg-gray-300')
+              }
+              title={onSale ? 'Saytda sotuvda — sotuvdan olish' : 'Saytda sotuvga chiqarish'}
+            >
+              <span
+                className={
+                  'inline-block h-4 w-4 transform rounded-full bg-white transition-transform ' +
+                  (onSale ? 'translate-x-6' : 'translate-x-1')
+                }
+              />
+            </button>
             <button type="button" onClick={() => setGiftBook(b)}
               disabled={isPrint && giftCount === 0}
               title={
@@ -839,6 +917,21 @@ export default function BooksPage() {
               </label>
             </div>
           </div>
+
+          {/* Saytda sotuv holati — landing va Telegram Mini App katalogi */}
+          <label className="flex items-start gap-2 cursor-pointer rounded-lg border border-gray-200 p-3">
+            <input type="checkbox" checked={form.onSale}
+              onChange={(e) => setField('onSale', e.target.checked)}
+              className="w-4 h-4 rounded mt-0.5" />
+            <span>
+              <span className="block text-sm font-medium text-gray-700">Saytda sotuvda</span>
+              <span className="block text-xs text-gray-500">
+                {form.onSale
+                  ? "Kitob oazisedu.uz va Telegram Mini App'da ko'rinadi va sotib olinadi."
+                  : "Kitob saytda ko'rinmaydi, yangi to'lov qabul qilinmaydi. Sotib olganlar kitobni saqlab qoladi."}
+              </span>
+            </span>
+          </label>
 
           {/* Yetkazib berish — faqat bosma kitoblar uchun */}
           {form.category === 'print' && (

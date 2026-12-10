@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { API_BASE, type ApiBook, type ApiCourse } from '../lib/api';
+import { API_BASE, isBookListed, type ApiBook, type ApiCourse } from '../lib/api';
 import { SessionExpiredError, toAuthUser, type AuthUser } from '../lib/auth';
 
 /**
@@ -119,8 +119,10 @@ export async function loadCourses(token?: string | null): Promise<ApiCourse[]> {
   return list.filter((course) => course.onSale !== false);
 }
 
-export function loadBooks(token?: string | null): Promise<ApiBook[]> {
-  return getCatalog<ApiBook>('/books', token);
+/** Katalogdagi kitoblar: sotuvdan olinganlar (sotib olinmagan bo'lsa) ko'rsatilmaydi. */
+export async function loadBooks(token?: string | null): Promise<ApiBook[]> {
+  const list = await getCatalog<ApiBook>('/books', token);
+  return list.filter(isBookListed);
 }
 
 export interface MyLibrary {
