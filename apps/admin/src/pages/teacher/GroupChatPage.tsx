@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ExternalLink, ImageIcon, Search, Settings2, Trash2, Upload, Users, Video } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ExternalLink, ImageIcon, Search, Settings2, Trash2, Upload, Users, Video, VideoOff } from 'lucide-react';
 import { Composer, ConnectionBanner, MessageList } from '../../components/chat/ChatParts';
 import Button from '../../components/ui/Button';
 import Flag from '../../components/ui/Flag';
 import Modal from '../../components/ui/Modal';
 import PageHeader from '../../components/ui/PageHeader';
-import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
+import { EmptyState, ErrorState, LoadingState, Skeleton } from '../../components/ui/States';
 import api, { fileUrl, WS_ORIGIN } from '../../lib/api';
 import { apiErrorMessage } from '../../lib/errors';
 import { parseServerDate } from '../../lib/format';
 import { useChatSocket, type ChatSocketEvent } from '../../lib/useChatSocket';
 import { useAuthStore } from '../../stores/auth-store';
 import { confirmDialog, toast } from '../../stores/ui-store';
-import type { ChatMessage } from '../../lib/types';
+import type { ChatMessage, ConferenceParticipants } from '../../lib/types';
 
 /** Backend: GroupChatWebSocketHandler izohni 300 belgigacha qisqartiradi (sarlavha matni bilan birga). */
 const NOTE_MAX = 200;
@@ -60,8 +60,58 @@ const pad = (n: number) => String(n).padStart(2, '0');
  */
 function conferenceStart(m: ChatMessage): Date | null {
   if (!m.conferenceStartAt) return null;
+  // «Hozir» boshlangan konferensiyada server o'z soatini (UTC, zonasiz) yozadi — u xabar
+  // yaratilgan vaqtga (createdAt, UTC) deyarli teng bo'ladi. Shu holatda UTC deb o'qiymiz,
+  // aks holda (rejalashtirilgan) — mahalliy "devordagi soat".
+  const asUtc = parseServerDate(m.conferenceStartAt);
+  const created = parseServerDate(m.createdAt);
+  if (asUtc && created && Math.abs(asUtc.getTime() - created.getTime()) <= 2 * 60000) return asUtc;
   const d = new Date(m.conferenceStartAt);
   return isNaN(d.getTime()) ? null : d;
+}
+
+/** Tugash vaqti — server soati (UTC, zonasiz). */
+function conferenceEnd(m: ChatMessage): Date | null {
+  return parseServerDate(m.conferenceEndedAt);
+}
+
+function isSameDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+/** Bugun — "HH:mm", aks holda "dd.MM HH:mm" */
+function clockLabel(d: Date): string {
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return isSameDay(d, new Date()) ? hm : `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${hm}`;
+}
+
+/** 72 -> "1 soat 12 daqiqa" */
+function durationLabel(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 1) return '1 daqiqadan kam';
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  if (h === 0) return `${rest} daqiqa`;
+  return rest === 0 ? `${h} soat` : `${h} soat ${rest} daqiqa`;
+}
+
+function minutesBetween(start: Date | null, end: Date | null): number | null {
+  if (!start || !end) return null;
+  const diff = end.getTime() - start.getTime();
+  return diff >= 0 ? diff / 60000 : null;
+}
+
+/** Tugagan konferensiya kartasi va modal uchun umumiy ma'lumot */
+function endedInfo(m: ChatMessage) {
+  const start = conferenceStart(m);
+  const end = conferenceEnd(m);
+  return { start, end, minutes: minutesBetween(start, end) };
+}
+
+function unwrap<T>(res: { data?: unknown }): T | null {
+  const body = res.data as { data?: unknown } | undefined;
+  const data = (body && typeof body === 'object' && 'data' in body ? body.data : body) as T | undefined;
+  return data && typeof data === 'object' ? data : null;
 }
 
 function startLabel(d: Date): string {
@@ -324,6 +374,96 @@ function GroupSettingsModal({ item, open, onClose, onChange }: SettingsModalProp
   );
 }
 
+/** Tugagan konferensiyaga qo'shilgan o'quvchilar ro'yxati. */
+function ParticipantsModal({ conference, onClose }: { conference: ChatMessage | null; onClose: () => void }) {
+  const messageId = conference?.id;
+  const [data, setData] = useState<ConferenceParticipants | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (messageId == null) return;
+    let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- so'rov boshlanishi holatini ko'rsatish
+    setLoading(true);
+    setError(null);
+    setData(null);
+    api.get(`/teacher/conference/${messageId}/participants`)
+      .then((r) => {
+        if (!active) return;
+        const d = unwrap<ConferenceParticipants>(r);
+        if (!d) throw new Error('unexpected payload');
+        setData(d);
+      })
+      .catch((err) => {
+        if (active) setError(apiErrorMessage(err, "Qatnashchilar ro'yxatini yuklab bo'lmadi."));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [messageId, attempt]);
+
+  const info = conference ? endedInfo(conference) : null;
+  const start = info?.start ?? (data?.startAt ? parseServerDate(data.startAt) : null);
+  const end = info?.end ?? (data?.endedAt ? parseServerDate(data.endedAt) : null);
+  const minutes = info?.minutes ?? (typeof data?.durationMinutes === 'number' ? data.durationMinutes : null);
+  const participants = data?.participants ?? [];
+  const count = typeof data?.count === 'number' ? data.count : data ? participants.length : conference?.participantCount ?? null;
+  const joinedLabel = (iso?: string | null) => {
+    const d = parseServerDate(iso);
+    return d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '—';
+  };
+
+  return (
+    <Modal open={conference !== null} onClose={onClose} title="Qatnashchilar">
+      <div className="space-y-4">
+        <div className="space-y-1 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
+          {start && (
+            <p>
+              <span className="text-gray-500">Sana:</span>{' '}
+              {pad(start.getDate())}.{pad(start.getMonth() + 1)}.{start.getFullYear()}
+            </p>
+          )}
+          <p>
+            <span className="text-gray-500">Vaqt:</span>{' '}
+            {start ? `${pad(start.getHours())}:${pad(start.getMinutes())}` : '—'}
+            {' – '}
+            {end ? clockLabel(end) : '—'}
+          </p>
+          <p>
+            <span className="text-gray-500">Davomiyligi:</span> {minutes != null ? durationLabel(minutes) : 'Tugatilgan'}
+          </p>
+          <p>
+            <span className="text-gray-500">Qatnashchilar:</span> {count != null ? `${count} ta` : '—'}
+          </p>
+        </div>
+
+        {loading ? (
+          <LoadingState label="Qatnashchilar yuklanmoqda..." className="py-10" />
+        ) : error ? (
+          <ErrorState message={error} onRetry={() => setAttempt((n) => n + 1)} className="py-10" />
+        ) : participants.length === 0 ? (
+          <EmptyState icon={Users} title="Hech kim qatnashmagan" className="py-10" />
+        ) : (
+          <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200">
+            {participants.map((p, i) => (
+              <li key={`${p.userId}-${i}`} className="flex items-center gap-3 px-4 py-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--primary-light)] text-xs font-semibold text-[var(--primary)]">
+                  {p.name?.trim()?.[0]?.toUpperCase() || '?'}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm text-gray-900">{p.name?.trim() || `O'quvchi #${p.userId}`}</span>
+                <span className="shrink-0 text-xs text-gray-500">{joinedLabel(p.joinedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 interface RoomProps {
   item: ChatListItem;
   token: string;
@@ -351,6 +491,7 @@ function GroupRoom({ item, token, myId, isAdmin, onBack, onActivity, onSettings 
   const [when, setWhen] = useState('');
   const [whenError, setWhenError] = useState<string | null>(null);
   const [now, setNow] = useState<number>(() => Date.now());
+  const [participantsOf, setParticipantsOf] = useState<ChatMessage | null>(null);
 
   // Ro'yxatdagi "oxirgi xabar" jonli yangilanib tursin
   const last = messages.length > 0 ? messages[messages.length - 1] : null;
@@ -364,14 +505,19 @@ function GroupRoom({ item, token, myId, isAdmin, onBack, onActivity, onSettings 
     return () => clearInterval(t);
   }, []);
 
-  // Faol konferensiya — eng oxirgi konferensiya xabari bo'yicha
-  const activeConference = useMemo(() => {
+  // Eng oxirgi konferensiya xabari — faqat u faol bo'lishi mumkin
+  const latestConference = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
-      const m = messages[i];
-      if (m.messageType === 'conference') return m.conferenceActive ? m : null;
+      if (messages[i].messageType === 'conference') return messages[i];
     }
     return null;
   }, [messages]);
+
+  // Tugagan: tugatilgan, tugash vaqti bor yoki undan keyin yangi konferensiya ochilgan
+  const isEnded = (m: ChatMessage) =>
+    !m.conferenceActive || !!m.conferenceEndedAt || (latestConference !== null && m !== latestConference);
+
+  const activeConference = latestConference && !isEnded(latestConference) ? latestConference : null;
 
   const ready = status === 'open';
   // Konferensiyani faqat ustoz boshqaradi; admin faqat qo'shila oladi
@@ -458,8 +604,47 @@ function GroupRoom({ item, token, myId, isAdmin, onBack, onActivity, onSettings 
     }
   };
 
+  const renderEndedConference = (msg: ChatMessage) => {
+    const { start, end, minutes } = endedInfo(msg);
+    const count = typeof msg.participantCount === 'number' ? msg.participantCount : null;
+    const canOpen = msg.id != null;
+    return (
+      <div className="flex justify-center">
+        <button
+          type="button"
+          onClick={() => canOpen && setParticipantsOf(msg)}
+          disabled={!canOpen}
+          aria-label="Konferensiya qatnashchilarini ko'rish"
+          className="group w-full max-w-[80%] rounded-xl border border-gray-200 bg-white px-4 py-3 text-left shadow-sm transition-colors hover:border-gray-300 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/30 disabled:cursor-default sm:max-w-[60%]"
+        >
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500">
+              <VideoOff size={16} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-gray-800">Konferensiya tugadi</p>
+              {(start || end) && (
+                <p className="text-xs text-gray-500">
+                  {start && `Boshlandi ${clockLabel(start)}`}
+                  {start && end && ' · '}
+                  {end && `Tugadi ${clockLabel(end)}`}
+                </p>
+              )}
+            </div>
+            {canOpen && <ChevronRight size={16} className="shrink-0 text-gray-400 transition-transform group-hover:translate-x-0.5" />}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 border-t border-gray-100 pt-2 text-xs text-gray-600">
+            <span>{minutes != null ? `Davomiyligi: ${durationLabel(minutes)}` : 'Tugatilgan'}</span>
+            {count != null && <span>Qatnashchilar: {count} ta</span>}
+          </div>
+        </button>
+      </div>
+    );
+  };
+
   const renderConference = (msg: ChatMessage) => {
     if (msg.messageType !== 'conference') return null;
+    if (isEnded(msg)) return renderEndedConference(msg);
     const start = conferenceStart(msg);
     return (
       <div className="flex justify-center">
@@ -468,21 +653,19 @@ function GroupRoom({ item, token, myId, isAdmin, onBack, onActivity, onSettings 
             <Video size={16} className="shrink-0" />
             <span className="break-words">
               {/* Matn boshidagi emoji o'rniga yonidagi ikonka ko'rsatiladi */}
-              {msg.text?.replace(/^\u{1F4F9}\s*/u, '') || (msg.conferenceActive ? 'Video konferensiya boshlandi' : 'Video konferensiya tugadi')}
+              {msg.text?.replace(/^\u{1F4F9}\s*/u, '') || 'Video konferensiya boshlandi'}
             </span>
           </div>
-          {msg.conferenceActive && (
-            isStarted(msg) ? (
-              <button
-                type="button"
-                onClick={() => void join(msg)}
-                className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-green-700"
-              >
-                <ExternalLink size={14} /> Qo'shilish
-              </button>
-            ) : (
-              start && <div className="mt-2 text-xs text-green-700">{startLabel(start)} da boshlanadi</div>
-            )
+          {isStarted(msg) ? (
+            <button
+              type="button"
+              onClick={() => void join(msg)}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-green-700"
+            >
+              <ExternalLink size={14} /> Qo'shilish
+            </button>
+          ) : (
+            start && <div className="mt-2 text-xs text-green-700">{startLabel(start)} da boshlanadi</div>
           )}
         </div>
       </div>
@@ -639,6 +822,8 @@ function GroupRoom({ item, token, myId, isAdmin, onBack, onActivity, onSettings 
       </div>
 
       <Composer status={status} onSend={(text) => send({ text })} />
+
+      <ParticipantsModal conference={participantsOf} onClose={() => setParticipantsOf(null)} />
 
       {item.canEdit && (
         <GroupSettingsModal item={item} open={showSettings} onClose={() => setShowSettings(false)} onChange={onSettings} />

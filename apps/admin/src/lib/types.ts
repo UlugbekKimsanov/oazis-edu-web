@@ -238,7 +238,31 @@ export interface ChatMessage {
   conferenceUrl?: string;
   conferenceActive?: boolean;
   conferenceStartAt?: string;
+  /** Ustoz konferensiyaga kirgan vaqt (null — hali kirmagan) */
+  conferenceHostJoinedAt?: string | null;
+  /** Konferensiya tugagan vaqt (null — tugamagan yoki eski ma'lumot) */
+  conferenceEndedAt?: string | null;
+  /** Konferensiyaga qo'shilgan o'quvchilar soni (eski ma'lumotda bo'lmasligi mumkin) */
+  participantCount?: number | null;
   senderName?: string;
+}
+
+/** GET /teacher/conference/{messageId}/participants elementi */
+export interface ConferenceParticipant {
+  userId: number;
+  name?: string | null;
+  joinedAt?: string | null;
+}
+
+/** GET /teacher/conference/{messageId}/participants javobi */
+export interface ConferenceParticipants {
+  messageId: number;
+  courseId: number;
+  startAt?: string | null;
+  endedAt?: string | null;
+  durationMinutes?: number | null;
+  count?: number | null;
+  participants?: ConferenceParticipant[] | null;
 }
 
 export interface DashboardStats {
