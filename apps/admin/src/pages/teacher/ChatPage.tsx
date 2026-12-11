@@ -18,7 +18,12 @@ const roomKey = (r: { courseId: number; studentId: number }) => `${r.courseId}-$
 
 function previewOf(msg: ChatMessage): string {
   if (msg.text?.trim()) return msg.text.trim();
-  if (msg.mediaUrl) return msg.mediaType === 'image' ? '📷 Rasm' : '📎 Fayl';
+  if (msg.mediaUrl) {
+    if (msg.mediaType === 'image') return '📷 Rasm';
+    if (msg.mediaType === 'video') return '🎬 Video';
+    if (msg.mediaType === 'audio') return '🎵 Audio';
+    return `📎 ${msg.mediaName || 'Fayl'}`;
+  }
   return '';
 }
 
@@ -86,7 +91,7 @@ function Conversation({ room, token, myId, onBack, onActivity }: ConversationPro
         emptyDescription="O'quvchiga birinchi bo'lib yozishingiz mumkin."
       />
 
-      <Composer status={status} onSend={(text) => send({ text })} />
+      <Composer status={status} courseId={room.courseId} onSend={(payload) => send({ ...payload })} />
     </>
   );
 }

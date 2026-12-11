@@ -135,7 +135,12 @@ function listTime(iso?: string | null): string {
 
 function previewOf(msg: ChatMessage): string {
   if (msg.text?.trim()) return msg.text.trim();
-  if (msg.mediaUrl) return msg.mediaType === 'image' ? '📷 Rasm' : '📎 Fayl';
+  if (msg.mediaUrl) {
+    if (msg.mediaType === 'image') return '📷 Rasm';
+    if (msg.mediaType === 'video') return '🎬 Video';
+    if (msg.mediaType === 'audio') return '🎵 Audio';
+    return `📎 ${msg.mediaName || 'Fayl'}`;
+  }
   return '';
 }
 
@@ -821,7 +826,7 @@ function GroupRoom({ item, token, myId, isAdmin, onBack, onActivity, onSettings 
         />
       </div>
 
-      <Composer status={status} onSend={(text) => send({ text })} />
+      <Composer status={status} courseId={courseId} onSend={(payload) => send({ ...payload })} />
 
       <ParticipantsModal conference={participantsOf} onClose={() => setParticipantsOf(null)} />
 

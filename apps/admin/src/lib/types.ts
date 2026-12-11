@@ -222,6 +222,9 @@ export interface TeacherDashboardStats {
   recentAwaiting: ChatRoom[];
 }
 
+/** Chat ilovasi turi (POST /chat/media) */
+export type ChatMediaType = 'image' | 'video' | 'audio' | 'file';
+
 export interface ChatMessage {
   id: number;
   courseId: number;
@@ -230,9 +233,11 @@ export interface ChatMessage {
   senderRole: string;
   text: string;
   createdAt: string;
-  /** Yuklangan media (/files/...) va turi: "image" yoki "file" */
+  /** Yuklangan media (/files/...) va turi: "image" | "video" | "audio" | "file" */
   mediaUrl?: string | null;
-  mediaType?: string | null;
+  mediaType?: ChatMediaType | string | null;
+  /** Asl fayl nomi (hujjat kartasi va yuklab olish uchun) */
+  mediaName?: string | null;
   messageType?: string;
   pinned?: boolean;
   conferenceUrl?: string;
