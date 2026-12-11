@@ -5,6 +5,7 @@ import DataTable from '../../components/ui/DataTable';
 import PageHeader from '../../components/ui/PageHeader';
 import api from '../../lib/api';
 import { apiErrorMessage } from '../../lib/errors';
+import { CHAT_ENABLED } from '../../lib/features';
 import { formatDate, relativeTime } from '../../lib/format';
 import type { StudentProgress } from '../../lib/types';
 
@@ -130,14 +131,14 @@ export default function StudentsPage() {
           )},
         ]}
         data={pageRows}
-        actions={(s) => (
+        actions={CHAT_ENABLED ? (s) => (
           <Link
             to={`/teacher/chat?courseId=${s.courseId}&studentId=${s.userId}`}
             className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--primary)] transition-colors hover:bg-[var(--primary-light)]"
           >
             <MessageSquare size={14} /> Yozish
           </Link>
-        )}
+        ) : undefined}
         searchValue={search}
         onSearchChange={(v) => { setSearch(v); setPage(1); }}
         searchPlaceholder="O'quvchi ismi yoki kurs..."

@@ -6,6 +6,7 @@ import PageHeader from '../../components/ui/PageHeader';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import api from '../../lib/api';
 import { apiErrorMessage } from '../../lib/errors';
+import { CHAT_ENABLED } from '../../lib/features';
 import { formatDateTime, relativeTime } from '../../lib/format';
 import { toast } from '../../stores/ui-store';
 
@@ -101,7 +102,7 @@ export default function NotificationsPage() {
   const open = (n: Notification) => {
     void markAsRead(n);
     // O'quvchi xabari — o'sha kursdagi javob kutayotgan chatga o'tamiz
-    if (n.type === 'CHAT') navigate(n.refId ? `/teacher/chat?courseId=${n.refId}` : '/teacher/chat');
+    if (CHAT_ENABLED && n.type === 'CHAT') navigate(n.refId ? `/teacher/chat?courseId=${n.refId}` : '/teacher/chat');
   };
 
   const unreadCount = useMemo(() => (items ?? []).filter((n) => !n.isRead).length, [items]);
@@ -187,14 +188,15 @@ export default function NotificationsPage() {
             const style = (n.type && TYPE_STYLE[n.type]) || DEFAULT_STYLE;
             const isChat = n.type === 'CHAT';
             const Icon = isChat ? MessageSquare : Bell;
-            const interactive = isChat || !n.isRead;
+            const opensChat = CHAT_ENABLED && isChat;
+            const interactive = opensChat || !n.isRead;
             return (
               <li key={n.id}>
                 <button
                   type="button"
                   onClick={() => open(n)}
                   disabled={!interactive}
-                  title={isChat ? 'Chatni ochish' : !n.isRead ? "O'qilgan deb belgilash" : undefined}
+                  title={opensChat ? 'Chatni ochish' : !n.isRead ? "O'qilgan deb belgilash" : undefined}
                   className={`w-full rounded-xl border bg-white p-4 text-left transition-colors disabled:cursor-default ${
                     n.isRead
                       ? 'border-gray-100'

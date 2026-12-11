@@ -318,3 +318,49 @@ export interface ApiResponse<T> {
   data: T;
   message?: string;
 }
+
+/** Masterklass holati: SCHEDULED → LIVE → ENDED (CANCELLED ro'yxatda kelmaydi) */
+export type MasterclassStatus = 'SCHEDULED' | 'LIVE' | 'ENDED' | 'CANCELLED';
+
+/** GET /admin/masterclasses, GET /teacher/masterclasses. Vaqtlar — "…Z" bilan tugaydigan UTC ISO satr. */
+export interface Masterclass {
+  id: number;
+  title: string;
+  description?: string | null;
+  languageId?: number | null;
+  languageName?: string | null;
+  languageFlag?: string | null;
+  teacherId?: number | null;
+  teacherName?: string | null;
+  teacherAvatarUrl?: string | null;
+  scheduledAt: string;
+  durationMinutes: number;
+  status: MasterclassStatus;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  recordingUrl?: string | null;
+  participantCount?: number;
+  reminderCount?: number;
+}
+
+/** GET /admin/masterclasses/{id}/participants */
+export interface MasterclassParticipant {
+  userId: number;
+  name: string;
+  avatarUrl?: string | null;
+  joinedAt?: string | null;
+}
+
+/** GET /admin/masterclasses/subscriptions */
+export interface MasterclassSubscription {
+  id: number;
+  userId: number;
+  userName?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  startsAt: string;
+  expiresAt: string;
+  /** PAYMENT | ADMIN */
+  source: string;
+  active: boolean;
+}

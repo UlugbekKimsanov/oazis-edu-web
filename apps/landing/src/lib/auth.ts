@@ -324,6 +324,78 @@ export async function createCheckoutToken(
   }
 }
 
+// ── Masterklass obunasi ──────────────────────────────────────────────
+
+/** Backend checkout'dagi mahsulot turi (`POST /checkout-links`, productId yo'q). */
+export const MASTERCLASS_PRODUCT_TYPE = 'masterclass_subscription';
+
+/** Obuna narxi `GET /masterclasses/info` olinmaguncha ko'rsatiladigan qiymat. */
+export const MASTERCLASS_DEFAULT_PRICE = 99000;
+export const MASTERCLASS_DEFAULT_DAYS = 30;
+
+export interface MasterclassInfo {
+  subscriptionPrice: number;
+  subscriptionDays: number;
+  subscribed: boolean;
+  /** UTC ISO ("…Z") yoki null */
+  expiresAt: string | null;
+}
+
+const UZ_MONTHS = [
+  'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun',
+  'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr',
+];
+
+/** "20-dekabr" (yil joriy yildan farq qilsa — "20-dekabr, 2027") — mahalliy vaqtda. */
+export function formatUzDay(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const base = `${d.getDate()}-${UZ_MONTHS[d.getMonth()]}`;
+  return d.getFullYear() === new Date().getFullYear() ? base : `${base}, ${d.getFullYear()}`;
+}
+
+/** `GET /masterclasses/info` (JWT kerak). Xatoda null — bo'lim statik narx bilan ishlayveradi. */
+export async function fetchMasterclassInfo(authToken: string): Promise<MasterclassInfo | null> {
+  try {
+    const res = await client.get('/masterclasses/info', {
+      headers: { Authorization: `Bearer ${authToken}` },
+      timeout: 10000,
+    });
+    const raw = unwrapData(res.data) as Partial<MasterclassInfo> | null | undefined;
+    if (!raw || typeof raw !== 'object') return null;
+    const price = Number(raw.subscriptionPrice);
+    const days = Number(raw.subscriptionDays);
+    return {
+      subscriptionPrice: price > 0 ? price : MASTERCLASS_DEFAULT_PRICE,
+      subscriptionDays: days > 0 ? days : MASTERCLASS_DEFAULT_DAYS,
+      subscribed: raw.subscribed === true,
+      expiresAt: typeof raw.expiresAt === 'string' ? raw.expiresAt : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Masterklass obunasi uchun checkout tokeni — kurs/kitobdagi `createCheckoutToken` bilan bir xil oqim. */
+export async function createMasterclassCheckoutToken(authToken: string): Promise<string> {
+  try {
+    const res = await client.post(
+      '/checkout-links',
+      { productType: MASTERCLASS_PRODUCT_TYPE },
+      { headers: { Authorization: `Bearer ${authToken}` } },
+    );
+    const data = (res.data as { data?: { token?: string } } | undefined)?.data;
+    if (!data?.token) throw new Error("To'lov havolasi olinmadi");
+    return data.token;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      throw new SessionExpiredError();
+    }
+    throw error;
+  }
+}
+
 // ── Kirgan hisobga Telegram'ni ulash ─────────────────────────────────
 
 export interface TelegramLinkStatus {

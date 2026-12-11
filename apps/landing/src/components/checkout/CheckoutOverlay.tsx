@@ -130,7 +130,11 @@ export function CheckoutOverlay({
               <span className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10" />
               <span className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-white/10" />
               <span className="relative inline-block rounded-full bg-white/20 px-3 py-1 text-xs font-semibold ring-1 ring-white/25">
-                {info.productType === 'book' ? 'Kitob' : 'Kurs'}
+                {info.productType === 'book'
+                  ? 'Kitob'
+                  : info.productType?.toLowerCase() === 'masterclass_subscription'
+                    ? 'Masterklass obunasi'
+                    : 'Kurs'}
               </span>
               <h2
                 id="checkout-overlay-title"

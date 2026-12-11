@@ -20,6 +20,7 @@ const ReportsPage = lazy(() => import('./pages/admin/ReportsPage'));
 const LandingPage = lazy(() => import('./pages/admin/LandingPage'));
 const LeadsPage = lazy(() => import('./pages/admin/LeadsPage'));
 const SettingsPage = lazy(() => import('./pages/admin/SettingsPage'));
+const AdminMasterclassesPage = lazy(() => import('./pages/admin/MasterclassesPage'));
 
 const TeacherDashboard = lazy(() => import('./pages/teacher/DashboardPage'));
 const MyCoursesPage = lazy(() => import('./pages/teacher/MyCoursesPage'));
@@ -27,6 +28,7 @@ const StudentsPage = lazy(() => import('./pages/teacher/StudentsPage'));
 const NotificationsPage = lazy(() => import('./pages/teacher/NotificationsPage'));
 const ChatPage = lazy(() => import('./pages/teacher/ChatPage'));
 const GroupChatPage = lazy(() => import('./pages/teacher/GroupChatPage'));
+const TeacherMasterclassesPage = lazy(() => import('./pages/teacher/MasterclassesPage'));
 
 function RouteFallback() {
   return <div className="flex min-h-64 items-center justify-center text-sm text-gray-400">Yuklanmoqda...</div>;
@@ -76,6 +78,7 @@ export default function App() {
             <Route path="landing" element={<LandingPage />} />
             <Route path="leads" element={<LeadsPage />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="masterclasses" element={<AdminMasterclassesPage />} />
             <Route path="chats" element={<GroupChatPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
@@ -88,6 +91,7 @@ export default function App() {
             <Route path="courses" element={<MyCoursesPage />} />
             <Route path="students" element={<StudentsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="masterclasses" element={<TeacherMasterclassesPage />} />
             <Route path="chat" element={<ChatPage />} />
             <Route path="group-chat" element={<GroupChatPage />} />
           </Route>

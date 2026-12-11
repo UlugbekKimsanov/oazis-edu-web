@@ -32,6 +32,12 @@ export function parsePaidParam(raw: string | null): PaidReturn | null {
   return m ? { type: m[1] as PaidReturn['type'], id: Number(m[2]) } : null;
 }
 
+/** Masterklass obunasi to'lovidan qaytish: `?paid=mksub_{orderId}` → orderId, aks holda null. */
+export function parseMasterclassPaidParam(raw: string | null): number | null {
+  const m = raw?.match(/^mksub_(\d+)$/);
+  return m ? Number(m[1]) : null;
+}
+
 /**
  * Mobil ilovadagi to'lov-yakuni ekranini ochadigan deep link
  * (Flutter: oazis sxemasi, /paid marshruti).
@@ -56,9 +62,12 @@ export function detectPlatform(): Platform {
 // yakunlanganini (kurs/kitob hisobga tushganini) tekshirib, ilovani yuklashni taklif qilamiz.
 
 export interface PendingPurchase {
-  type: 'course' | 'book';
+  /** 'masterclass' — masterklass obunasi (id = 0). */
+  type: 'course' | 'book' | 'masterclass';
   id: number;
   title: string;
+  /** Faqat masterclass: to'lovdan oldingi obuna tugash vaqti (uzaytirilganini aniqlash uchun). */
+  prevExpiresAt?: string | null;
   /** To'lovga yo'naltirilgan vaqt (ms). */
   at: number;
 }
@@ -82,7 +91,7 @@ export function loadPendingPurchase(): PendingPurchase | null {
     const parsed = JSON.parse(raw) as Partial<PendingPurchase> | null;
     if (
       !parsed ||
-      (parsed.type !== 'course' && parsed.type !== 'book') ||
+      (parsed.type !== 'course' && parsed.type !== 'book' && parsed.type !== 'masterclass') ||
       typeof parsed.id !== 'number' ||
       typeof parsed.at !== 'number' ||
       Date.now() - parsed.at > PENDING_TTL_MS
@@ -90,7 +99,13 @@ export function loadPendingPurchase(): PendingPurchase | null {
       window.localStorage.removeItem(PENDING_KEY);
       return null;
     }
-    return { type: parsed.type, id: parsed.id, title: String(parsed.title ?? ''), at: parsed.at };
+    return {
+      type: parsed.type,
+      id: parsed.id,
+      title: String(parsed.title ?? ''),
+      prevExpiresAt: typeof parsed.prevExpiresAt === 'string' ? parsed.prevExpiresAt : null,
+      at: parsed.at,
+    };
   } catch {
     return null;
   }

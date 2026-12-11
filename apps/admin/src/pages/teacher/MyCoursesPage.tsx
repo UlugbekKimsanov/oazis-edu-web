@@ -6,6 +6,7 @@ import PageHeader from '../../components/ui/PageHeader';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import api from '../../lib/api';
 import { apiErrorMessage } from '../../lib/errors';
+import { CHAT_ENABLED } from '../../lib/features';
 import { formatNumber } from '../../lib/format';
 import type { Course } from '../../lib/types';
 
@@ -103,12 +104,14 @@ export default function MyCoursesPage() {
                 >
                   <Users size={13} /> O'quvchilar
                 </Link>
+                {CHAT_ENABLED && (
                 <Link
                   to={`/teacher/group-chat?courseId=${c.id}`}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50"
                 >
                   <MessagesSquare size={13} /> Guruh chat
                 </Link>
+                )}
               </div>
             </div>
           ))}

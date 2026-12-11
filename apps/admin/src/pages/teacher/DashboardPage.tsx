@@ -7,6 +7,7 @@ import StatsCard from '../../components/ui/StatsCard';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
 import api from '../../lib/api';
 import { apiErrorMessage } from '../../lib/errors';
+import { CHAT_ENABLED } from '../../lib/features';
 import { formatNumber, relativeTime } from '../../lib/format';
 import { useAuthStore } from '../../stores/auth-store';
 import type { ChatRoom, TeacherDashboardStats } from '../../lib/types';
@@ -71,8 +72,8 @@ export default function TeacherDashboard() {
           <ErrorState message={loadError} onRetry={refresh} />
         </div>
       ) : stats === null ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
+        <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${CHAT_ENABLED ? 'lg:grid-cols-4' : ''}`}>
+          {Array.from({ length: CHAT_ENABLED ? 4 : 2 }).map((_, i) => (
             <div key={i} className="rounded-xl border border-gray-200 bg-white p-5">
               <Skeleton className="h-11 w-11 rounded-xl" />
               <Skeleton className="mt-4 h-7 w-16" />
@@ -88,7 +89,7 @@ export default function TeacherDashboard() {
             </p>
           )}
 
-          <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={`mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 ${CHAT_ENABLED ? 'lg:grid-cols-4' : ''}`}>
             <StatsCard
               title="Kurslarim"
               value={formatNumber(stats.myCourses)}
@@ -103,6 +104,7 @@ export default function TeacherDashboard() {
               from="#6366F1"
               onClick={() => navigate('/teacher/students')}
             />
+            {CHAT_ENABLED && (<>
             <StatsCard
               title="Javob kutayotgan chatlar"
               value={formatNumber(stats.awaitingChats)}
@@ -119,8 +121,10 @@ export default function TeacherDashboard() {
               hint="Xabar yozilgan chatlar"
               onClick={() => navigate('/teacher/chat')}
             />
+            </>)}
           </div>
 
+          {CHAT_ENABLED && (
           <div className="rounded-xl border border-gray-200 bg-white">
             <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
               <h2 className="text-base font-semibold text-gray-900">Javob kutayotgan savollar</h2>
@@ -164,6 +168,7 @@ export default function TeacherDashboard() {
               </ul>
             )}
           </div>
+          )}
         </>
       )}
     </div>

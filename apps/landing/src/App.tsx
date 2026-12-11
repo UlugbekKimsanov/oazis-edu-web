@@ -12,6 +12,7 @@ import {
   appReturnLink,
   clearPendingPurchase,
   loadPendingPurchase,
+  parseMasterclassPaidParam,
   parsePaidParam,
   savePendingPurchase,
 } from './lib/appLinks';
@@ -21,7 +22,11 @@ import {
   apiErrorMessage,
   clearSession,
   createCheckoutToken,
+  createMasterclassCheckoutToken,
   enrollFreeCourse,
+  fetchMasterclassInfo,
+  formatUzDay,
+  type MasterclassInfo,
   loadSession,
   productKey,
   saveSession,
@@ -41,6 +46,7 @@ import { Testimonials } from './components/sections/Testimonials';
 import { Courses } from './components/sections/Courses';
 import { Books } from './components/sections/Books';
 import { Bonuses, type GiftBookItem } from './components/sections/Bonuses';
+import { Masterclass } from './components/sections/Masterclass';
 import { SignupForm } from './components/sections/SignupForm';
 import { Footer } from './components/sections/Footer';
 import { LeadModal } from './components/forms/LeadModal';
@@ -62,6 +68,8 @@ function App() {
   const [authView, setAuthView] = useState<'login' | 'register'>('login');
   // Kirishdan keyin davom ettiriladigan xarid.
   const [pendingProduct, setPendingProduct] = useState<PurchaseProduct | null>(null);
+  // Kirishdan keyin davom ettiriladigan masterklass obunasi xaridi.
+  const [pendingSubscription, setPendingSubscription] = useState(false);
   const [buyingKey, setBuyingKey] = useState<string | null>(null);
 
   // "Darslarni ilovada davom ettiring" oynasi. Mobil ilova oqimida provayderdan
@@ -69,7 +77,24 @@ function App() {
   // bilan qilingan) oyna darhol ochiq boshlanadi va telefonda "Ilovaga qaytish"
   // tugmasini ko'rsatadi; sayt orqali xaridda esa aniq oynani polling ochadi.
   const [appDialog, setAppDialog] = useState<AppDownloadInfo | null>(() => {
-    const paid = parsePaidParam(new URLSearchParams(window.location.search).get('paid'));
+    const paidRaw = new URLSearchParams(window.location.search).get('paid');
+    // Masterklass obunasi (?paid=mksub_{orderId}): saqlangan xarid bo'lmasa ham (boshqa
+    // brauzer/tozalangan storage) uni tiklaymiz — pastdagi tekshiruv /masterclasses/info'ni
+    // qayta so'rab, obuna faollashgach tabrik oynasini ko'rsatadi.
+    if (parseMasterclassPaidParam(paidRaw) !== null) {
+      if (loadPendingPurchase()?.type !== 'masterclass') {
+        savePendingPurchase({ type: 'masterclass', id: 0, title: 'Masterklass obunasi', prevExpiresAt: null });
+      }
+      if (loadSession()) return null;
+      return {
+        tone: 'success',
+        mode: 'app',
+        hasAccount: true,
+        title: "To'lov qabul qilindi!",
+        text: "Masterklass obunangiz to'lov tasdiqlangach faollashadi. Jonli masterklasslar OAZIS ilovasidagi «Masterklass» bo'limida ochiladi.",
+      };
+    }
+    const paid = parsePaidParam(paidRaw);
     if (!paid || loadPendingPurchase()) return null;
     return {
       tone: 'success',
@@ -82,6 +107,8 @@ function App() {
   });
   // To'lov oynasi qaysi mahsulot uchun ochilgani — to'lovga ketishdan oldin eslab qolinadi.
   const checkoutProductRef = useRef<PurchaseProduct | null>(null);
+  // To'lov oynasi masterklass obunasi uchun ochilganmi (va to'lovdan oldingi tugash vaqti).
+  const checkoutSubscriptionRef = useRef<{ prevExpiresAt: string | null } | null>(null);
   // Kitoblar bo'limini qayta yuklash (xarid tasdiqlangach "Sotib olingan" chiqishi uchun).
   const [booksRefreshKey, setBooksRefreshKey] = useState(0);
 
@@ -149,6 +176,24 @@ function App() {
     return [...byBook.values()].filter((g) => g.title);
   }, [courses, books]);
 
+  // Masterklass obunasi holati (faqat kirgan foydalanuvchi uchun; mehmonga statik narx).
+  const [masterclassInfo, setMasterclassInfo] = useState<MasterclassInfo | null>(null);
+  // startSubscriptionCheckout uchun joriy qiymat (callback'ni qayta yaratmaslik uchun).
+  const masterclassInfoRef = useRef<MasterclassInfo | null>(null);
+  useEffect(() => {
+    masterclassInfoRef.current = masterclassInfo;
+  }, [masterclassInfo]);
+  useEffect(() => {
+    if (!authToken) return;
+    let active = true;
+    fetchMasterclassInfo(authToken).then((info) => {
+      if (active) setMasterclassInfo(info);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authToken]);
+
   // Token URL orqali referrer/analytics'ga sizib chiqmasligi uchun
   // u o'qilgan zahoti manzildan olib tashlanadi; overlay state orqali ochiq qoladi.
   useEffect(() => {
@@ -187,6 +232,16 @@ function App() {
   // To'lov provayderiga ketishdan oldin xaridni eslab qolamiz — foydalanuvchi saytga
   // qaytganda to'lov tasdiqlangan bo'lsa, shu zahoti ilovaga yo'naltiruvchi oyna chiqadi.
   const rememberCheckout = useCallback(() => {
+    const subscription = checkoutSubscriptionRef.current;
+    if (subscription) {
+      savePendingPurchase({
+        type: 'masterclass',
+        id: 0,
+        title: 'Masterklass obunasi',
+        prevExpiresAt: subscription.prevExpiresAt,
+      });
+      return;
+    }
     const product = checkoutProductRef.current;
     if (product) savePendingPurchase(product);
   }, []);
@@ -205,6 +260,25 @@ function App() {
       attempt += 1;
       let done: boolean;
       let printBook = false;
+      if (pending.type === 'masterclass') {
+        const info = await fetchMasterclassInfo(authToken);
+        if (!active) return;
+        // Obuna yangidan ochilgan yoki tugash vaqti uzaygan bo'lsa — to'lov qabul qilingan.
+        if (info?.subscribed && info.expiresAt && info.expiresAt !== pending.prevExpiresAt) {
+          setMasterclassInfo(info);
+          clearPendingPurchase();
+          const until = formatUzDay(info.expiresAt);
+          setAppDialog({
+            tone: 'success',
+            hasAccount: true,
+            title: "To'lov qabul qilindi!",
+            text: `Masterklass obunangiz faol${until ? ` (${until}gacha)` : ''}. Jonli masterklasslar va ularning yozuvlari OAZIS ilovasidagi «Masterklass» bo'limida ochiq.`,
+          });
+          return;
+        }
+        if (attempt < 15) timer = window.setTimeout(() => void check(), 3000);
+        return;
+      }
       if (pending.type === 'course') {
         const list = await fetchCourses(authToken);
         if (!active) return;
@@ -265,6 +339,7 @@ function App() {
     try {
       const token = await createCheckoutToken(buyer.token, product.type, product.id);
       checkoutProductRef.current = product;
+      checkoutSubscriptionRef.current = null;
       setCheckoutToken(token);
     } catch (error) {
       if (error instanceof SessionExpiredError) {
@@ -287,6 +362,45 @@ function App() {
       setBuyingKey(null);
     }
   }, []);
+
+  /** Masterklass obunasi: kurs/kitob bilan bir xil oqim (checkout token → CheckoutOverlay). */
+  const startSubscriptionCheckout = useCallback(async (buyer: AuthUser) => {
+    setBuyingKey('masterclass');
+    try {
+      const token = await createMasterclassCheckoutToken(buyer.token);
+      checkoutProductRef.current = null;
+      checkoutSubscriptionRef.current = { prevExpiresAt: masterclassInfoRef.current?.expiresAt ?? null };
+      setCheckoutToken(token);
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        clearSession();
+        setUser(null);
+        setPendingSubscription(true);
+        setAuthOpen(true);
+      } else {
+        setAppDialog({
+          tone: 'warning',
+          mode: 'message',
+          hasAccount: true,
+          title: 'Xarid davom etmadi',
+          text: `Masterklass obunasi: ${apiErrorMessage(error, "xaridni boshlab bo'lmadi. Qayta urinib ko'ring.")}`,
+        });
+      }
+    } finally {
+      setBuyingKey(null);
+    }
+  }, []);
+
+  const handleBuySubscription = useCallback(() => {
+    if (buyingKey) return;
+    if (!user) {
+      setPendingProduct(null);
+      setPendingSubscription(true);
+      setAuthOpen(true);
+      return;
+    }
+    void startSubscriptionCheckout(user);
+  }, [buyingKey, user, startSubscriptionCheckout]);
 
   const handleBuy = useCallback(
     (product: PurchaseProduct) => {
@@ -311,20 +425,29 @@ function App() {
         const product = pendingProduct;
         setPendingProduct(null);
         void startCheckout(product, nextUser);
+      } else if (pendingSubscription) {
+        setPendingSubscription(false);
+        // Oldingi tugash vaqtini bilish uchun avval obuna holatini olamiz.
+        void fetchMasterclassInfo(nextUser.token).then((info) => {
+          masterclassInfoRef.current = info;
+          void startSubscriptionCheckout(nextUser);
+        });
       }
     },
-    [pendingProduct, startCheckout],
+    [pendingProduct, pendingSubscription, startCheckout, startSubscriptionCheckout],
   );
 
   const closeAuth = useCallback(() => {
     setAuthOpen(false);
     setAuthView('login');
     setPendingProduct(null);
+    setPendingSubscription(false);
   }, []);
 
   const handleLogout = useCallback(() => {
     clearSession();
     setUser(null);
+    setMasterclassInfo(null);
   }, []);
 
   // Bepul kurs/kitob: to'lov yo'q — darslar ilovada o'tiladi, shuni tushuntirib,
@@ -415,6 +538,11 @@ function App() {
           onFree={handleFree}
           onOwned={handleOwned}
         />
+        <Masterclass
+          info={user ? masterclassInfo : null}
+          buying={buyingKey === 'masterclass'}
+          onBuy={handleBuySubscription}
+        />
         <Bonuses title={content.bonusTitle} text={content.bonusText} gifts={giftItems} />
         <Books
           books={listedBooks}
@@ -440,7 +568,9 @@ function App() {
         reason={
           pendingProduct
             ? `«${pendingProduct.title}»ni xarid qilish uchun hisobingizga kiring yoki ro'yxatdan o'ting.`
-            : undefined
+            : pendingSubscription
+              ? "Masterklass obunasini xarid qilish uchun hisobingizga kiring yoki ro'yxatdan o'ting."
+              : undefined
         }
         onClose={closeAuth}
         onAuthenticated={handleAuthenticated}

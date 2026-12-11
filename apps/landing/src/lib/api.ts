@@ -174,8 +174,8 @@ export interface CheckoutMethod {
 
 /** Mobil ilovadan kelgan token bo'yicha checkout ma'lumotlari. */
 export interface CheckoutInfo {
-  productType: 'course' | 'book';
-  productId: number;
+  productType: 'course' | 'book' | 'masterclass_subscription';
+  productId?: number | null;
   title: string;
   priceLabel: string;
   amountSum?: number;

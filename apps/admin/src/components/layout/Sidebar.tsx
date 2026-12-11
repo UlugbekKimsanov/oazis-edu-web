@@ -18,12 +18,14 @@ import {
   LayoutTemplate,
   UserPlus,
   Wallet,
+  Presentation,
   X,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/auth-store';
 import { confirmDialog } from '../../stores/ui-store';
+import { CHAT_ENABLED } from '../../lib/features';
 
-interface NavItem { to: string; icon: LucideIcon; label: string }
+interface NavItem { to: string; icon: LucideIcon; label: string; chat?: boolean }
 interface NavGroup { title?: string; items: NavItem[] }
 
 const adminGroups: NavGroup[] = [
@@ -31,7 +33,7 @@ const adminGroups: NavGroup[] = [
     items: [
       { to: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
       { to: '/admin/users', icon: Users, label: 'Foydalanuvchilar' },
-      { to: '/admin/chats', icon: MessagesSquare, label: 'Chatlar' },
+      { to: '/admin/chats', icon: MessagesSquare, label: 'Chatlar', chat: true },
     ],
   },
   {
@@ -40,6 +42,7 @@ const adminGroups: NavGroup[] = [
       { to: '/admin/languages', icon: Globe, label: 'Tillar' },
       { to: '/admin/courses', icon: GraduationCap, label: 'Kurslar' },
       { to: '/admin/lessons', icon: BookOpen, label: 'Darslar' },
+      { to: '/admin/masterclasses', icon: Presentation, label: 'Masterklasslar' },
       { to: '/admin/books', icon: Library, label: 'Kutubxona' },
       { to: '/admin/break-music', icon: Music, label: 'Tanaffus musiqasi' },
     ],
@@ -72,9 +75,10 @@ const teacherGroups: NavGroup[] = [
       { to: '/teacher', icon: LayoutDashboard, label: 'Dashboard' },
       { to: '/teacher/courses', icon: GraduationCap, label: 'Kurslarim' },
       { to: '/teacher/students', icon: Users, label: "O'quvchilarim" },
+      { to: '/teacher/masterclasses', icon: Presentation, label: 'Masterklasslarim' },
       { to: '/teacher/notifications', icon: Bell, label: 'Bildirishnomalar' },
-      { to: '/teacher/chat', icon: MessageSquare, label: 'Chat' },
-      { to: '/teacher/group-chat', icon: MessagesSquare, label: 'Guruh chat' },
+      { to: '/teacher/chat', icon: MessageSquare, label: 'Chat', chat: true },
+      { to: '/teacher/group-chat', icon: MessagesSquare, label: 'Guruh chat', chat: true },
     ],
   },
 ];
@@ -88,7 +92,9 @@ interface Props {
 export default function Sidebar({ open = false, onClose }: Props) {
   const { user, role, logout } = useAuthStore();
   const navigate = useNavigate();
-  const groups = role === 'ADMIN' ? adminGroups : teacherGroups;
+  const groups = (role === 'ADMIN' ? adminGroups : teacherGroups)
+    .map((g) => ({ ...g, items: g.items.filter((i) => CHAT_ENABLED || !i.chat) }))
+    .filter((g) => g.items.length > 0);
 
   const handleLogout = async () => {
     const ok = await confirmDialog({
