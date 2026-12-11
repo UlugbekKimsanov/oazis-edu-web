@@ -366,21 +366,28 @@ export default function LanguagesPage() {
             : "Tillar ro'yxati tizimda oldindan belgilangan — bu yerda ular faqat yoqiladi yoki o'chiriladi."
         }
         headerRight={
-          <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5" role="group" aria-label="Holat bo'yicha filtr">
-            {filters.map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                onClick={() => setStatusFilter(f.key)}
-                aria-pressed={statusFilter === f.key}
-                className={
-                  'rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ' +
-                  (statusFilter === f.key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700')
-                }
-              >
-                {f.label} <span className="text-gray-400">{f.count}</span>
-              </button>
-            ))}
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Holat bo'yicha filtr">
+            {filters.map((f) => {
+              const active = statusFilter === f.key;
+              return (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setStatusFilter(f.key)}
+                  aria-pressed={active}
+                  className={
+                    'cursor-pointer whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition ' +
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/40 active:scale-[0.97] ' +
+                    (active
+                      ? 'bg-[var(--primary)] text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-900')
+                  }
+                >
+                  {f.label}
+                  <span className={'ml-1.5 text-xs ' + (active ? 'text-white/80' : 'text-gray-400')}>{f.count}</span>
+                </button>
+              );
+            })}
           </div>
         }
         actions={(l: Language) => {
