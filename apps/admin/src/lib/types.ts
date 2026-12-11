@@ -332,6 +332,7 @@ export interface Masterclass {
   languageFlag?: string | null;
   teacherId?: number | null;
   teacherName?: string | null;
+  teacherBio?: string | null;
   teacherAvatarUrl?: string | null;
   scheduledAt: string;
   durationMinutes: number;

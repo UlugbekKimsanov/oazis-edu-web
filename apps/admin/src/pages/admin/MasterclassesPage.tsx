@@ -42,6 +42,7 @@ interface McForm {
   languageId: number;
   teacherId: number;
   teacherName: string;
+  teacherBio: string;
   scheduledAt: string; // datetime-local qiymati
   durationMinutes: string;
 }
@@ -53,6 +54,7 @@ const EMPTY_FORM: McForm = {
   languageId: 0,
   teacherId: 0,
   teacherName: '',
+  teacherBio: '',
   scheduledAt: '',
   durationMinutes: '60',
 };
@@ -213,6 +215,7 @@ export default function MasterclassesPage() {
       languageId: mc.languageId ?? 0,
       teacherId: mc.teacherId ?? 0,
       teacherName: mc.teacherId ? '' : mc.teacherName ?? '',
+      teacherBio: mc.teacherBio ?? '',
       scheduledAt: toLocalInputValue(mc.scheduledAt),
       durationMinutes: String(mc.durationMinutes ?? 60),
     });
@@ -247,6 +250,7 @@ export default function MasterclassesPage() {
       languageId: form.languageId || null,
       teacherId: form.teacherId || null,
       teacherName: form.teacherId ? null : form.teacherName.trim() || null,
+      teacherBio: form.teacherBio.trim() || null,
       scheduledAt: date.toISOString(),
       durationMinutes: duration,
     };
@@ -700,6 +704,22 @@ export default function MasterclassesPage() {
                 </p>
               </div>
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="mc-teacher-bio" className="mb-1 block text-sm font-medium text-gray-700">
+              Ustoz haqida qisqacha
+            </label>
+            <textarea
+              id="mc-teacher-bio"
+              value={form.teacherBio}
+              rows={3}
+              maxLength={2000}
+              onChange={(e) => patchForm({ teacherBio: e.target.value })}
+              className={inputCls() + ' resize-y'}
+              placeholder="Masalan: IELTS 8.0, 6 yillik tajriba, 500+ o'quvchi tayyorlagan"
+            />
+            <p className="mt-1 text-xs text-gray-500">Ilovada masterklass sahifasining pastida ko'rsatiladi.</p>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
