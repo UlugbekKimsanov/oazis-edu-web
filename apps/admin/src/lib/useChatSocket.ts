@@ -12,7 +12,20 @@ const MAX_RETRIES = 5;
  * Xona almashganda holat tozalanishi uchun komponentni `key` bilan qayta yarating —
  * hook har bir mount uchun bitta xonaga xizmat qiladi.
  */
-export function useChatSocket(url: string) {
+/** Xabar emas, boshqaruv hodisalari (masalan, guruh sozlamalari o'zgardi). */
+export interface ChatSocketEvent {
+  type: string;
+  [key: string]: unknown;
+}
+
+/** Xabarlar ro'yxatiga qo'shilmaydigan, alohida ishlanadigan hodisa turlari. */
+const EVENT_TYPES = new Set(['settings']);
+
+export function useChatSocket(url: string, onEvent?: (event: ChatSocketEvent) => void) {
+  const onEventRef = useRef(onEvent);
+  useEffect(() => {
+    onEventRef.current = onEvent;
+  });
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState<SocketStatus>('connecting');
   // Server tarixni yubordi — shundan keyingina "xabarlar yo'q" deyish mumkin
@@ -42,6 +55,10 @@ export function useChatSocket(url: string) {
             retries = 0; // server bizni qabul qildi
             setMessages(Array.isArray(history) ? (history as ChatMessage[]) : []);
             setHistoryLoaded(true);
+            return;
+          }
+          if (typeof parsed.type === 'string' && EVENT_TYPES.has(parsed.type)) {
+            onEventRef.current?.(parsed as ChatSocketEvent);
             return;
           }
           const msg = parsed as ChatMessage;

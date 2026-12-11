@@ -31,6 +31,7 @@ const adminGroups: NavGroup[] = [
     items: [
       { to: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
       { to: '/admin/users', icon: Users, label: 'Foydalanuvchilar' },
+      { to: '/admin/chats', icon: MessagesSquare, label: 'Chatlar' },
     ],
   },
   {

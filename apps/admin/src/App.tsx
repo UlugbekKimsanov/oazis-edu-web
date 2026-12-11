@@ -76,6 +76,7 @@ export default function App() {
             <Route path="landing" element={<LandingPage />} />
             <Route path="leads" element={<LeadsPage />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="chats" element={<GroupChatPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
 

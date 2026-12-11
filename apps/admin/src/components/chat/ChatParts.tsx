@@ -67,10 +67,12 @@ interface MessageListProps {
   emptyDescription?: string;
   /** Maxsus xabarlar (masalan, konferensiya kartasi). null qaytsa — oddiy pufak. */
   renderSpecial?: (msg: ChatMessage) => React.ReactNode | null;
+  /** Fon rasmi ustida — pufaklar va yozuvlar o'qilishi uchun oq, soyali ko'rinish */
+  onWallpaper?: boolean;
 }
 
 export function MessageList({
-  messages, myId, status, historyLoaded, showSenderName, emptyTitle, emptyDescription, renderSpecial,
+  messages, myId, status, historyLoaded, showSenderName, emptyTitle, emptyDescription, renderSpecial, onWallpaper,
 }: MessageListProps) {
   const endRef = useRef<HTMLDivElement>(null);
   const count = messages.length;
@@ -83,14 +85,18 @@ export function MessageList({
     if (status === 'closed') return <div className="min-h-0 flex-1" />;
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <LoadingState label="Xabarlar yuklanmoqda..." />
+        <div className={onWallpaper ? 'm-4 rounded-xl bg-white/90 shadow-sm' : ''}>
+          <LoadingState label="Xabarlar yuklanmoqda..." />
+        </div>
       </div>
     );
   }
   if (count === 0) {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <EmptyState icon={MessageSquare} title={emptyTitle} description={emptyDescription} />
+        <div className={onWallpaper ? 'm-4 rounded-xl bg-white/90 shadow-sm' : ''}>
+          <EmptyState icon={MessageSquare} title={emptyTitle} description={emptyDescription} />
+        </div>
       </div>
     );
   }
@@ -105,32 +111,46 @@ export function MessageList({
         const special = renderSpecial?.(msg);
         const isMe = msg.senderId === myId;
         const otherTeacher = !isMe && msg.senderRole === 'teacher';
-        // Guruhda — yozuvchining ismi; shaxsiy chatda — faqat boshqa ustoz yozgan bo'lsa belgi
+        const fromAdmin = !isMe && msg.senderRole === 'admin';
+        // Guruhda — yozuvchining ismi; shaxsiy chatda — faqat boshqa ustoz/admin yozgan bo'lsa belgi
         const senderLabel = isMe
           ? ''
           : showSenderName
-            ? msg.senderName || (otherTeacher ? 'Ustoz' : '')
-            : otherTeacher ? 'Boshqa ustoz' : '';
+            ? msg.senderName || (otherTeacher ? 'Ustoz' : fromAdmin ? 'Admin' : '')
+            : otherTeacher ? 'Boshqa ustoz' : fromAdmin ? 'Admin' : '';
         const media = msg.mediaUrl ? fileUrl(msg.mediaUrl) : '';
 
         return (
           <div key={key} className="space-y-3">
             {showDay && (
               <div className="flex justify-center">
-                <span className="rounded-full bg-gray-100 px-3 py-0.5 text-[11px] font-medium text-gray-500">{day?.label}</span>
+                <span
+                  className={`rounded-full px-3 py-0.5 text-[11px] font-medium ${
+                    onWallpaper ? 'bg-white/90 text-gray-600 shadow-sm' : 'bg-gray-100 text-gray-500'
+                  }`}
+                >
+                  {day?.label}
+                </span>
               </div>
             )}
             {special ?? (
               <div className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                 <div
                   className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm sm:max-w-[70%] ${
-                    isMe ? 'rounded-br-md bg-[var(--primary)] text-white' : 'rounded-bl-md bg-gray-100 text-gray-900'
+                    isMe
+                      ? `rounded-br-md bg-[var(--primary)] text-white${onWallpaper ? ' shadow-sm' : ''}`
+                      : `rounded-bl-md text-gray-900 ${onWallpaper ? 'bg-white shadow-sm' : 'bg-gray-100'}`
                   }`}
                 >
                   {senderLabel && (
                     <div className="mb-0.5 text-[11px] font-semibold text-[var(--primary)]">
                       {senderLabel}
                       {showSenderName && otherTeacher && <span className="ml-1 font-normal text-gray-500">· ustoz</span>}
+                      {fromAdmin && msg.senderName && showSenderName && (
+                        <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-px align-middle text-[10px] font-semibold text-amber-700">
+                          Admin
+                        </span>
+                      )}
                     </div>
                   )}
                   {media && msg.mediaType === 'image' && (

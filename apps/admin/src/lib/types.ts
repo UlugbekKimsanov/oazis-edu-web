@@ -28,6 +28,8 @@ export interface Language {
   enabled?: boolean;
   courseCount?: number;
   studentCount?: number;
+  /** Tildagi barcha kurslarning darslari soni (mobil karta) */
+  lessonCount?: number;
 }
 
 export interface BreakTrack {

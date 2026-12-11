@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Pencil, Image as ImageIcon, ZoomIn, ZoomOut, ChevronLeft, ArrowRight, Lock, RefreshCw, AlertTriangle,
-  PanelTop, Trash2,
+  Pencil, Plus, Image as ImageIcon, ZoomIn, ZoomOut, ChevronLeft, ArrowRight, Lock, RefreshCw, AlertTriangle,
+  Trash2,
 } from 'lucide-react';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
@@ -16,6 +16,8 @@ import { formatNumber } from '../../lib/format';
 import { confirmDialog, toast } from '../../stores/ui-store';
 import type { Language, Course } from '../../lib/types';
 import LanguagesPageBackgroundCard from './LanguagesPageBackgroundCard';
+import { LanguageCardPreview } from './languagePreview';
+import { PHONE_H, PHONE_W, formatBytes, langGradient } from './languagePreviewUtils';
 
 type StatusFilter = 'all' | 'enabled' | 'disabled';
 
@@ -26,8 +28,6 @@ const BG_RECOMMENDED_BYTES = 500 * 1024;
 
 const ZOOM_MIN = 0.4;
 const ZOOM_MAX = 1.5;
-const PHONE_W = 390;
-const PHONE_H = 844;
 
 // Modal (max-h 90vh) ichida telefondan boshqa hamma narsa egallaydigan taxminiy balandlik:
 // sarlavha + padding + zoom paneli + pastki fon boshqaruvi.
@@ -39,11 +39,6 @@ function fitZoom(extraPx = 0): number {
   const avail = window.innerHeight * 0.9 - MODAL_CHROME_PX - extraPx;
   const z = Math.floor((avail / PHONE_H) * 100) / 100;
   return Math.min(1, Math.max(ZOOM_MIN, z));
-}
-
-function formatBytes(n: number): string {
-  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 
 function sortLanguages(list: Language[]): Language[] {
@@ -284,69 +279,90 @@ export default function LanguagesPage() {
         }
       />
 
-      <LanguagesPageBackgroundCard />
+      <LanguagesPageBackgroundCard languages={languages} />
 
       <DataTable
         columns={[
-          { key: 'flag', label: '', width: '52px', render: (l: Language) => (
-            <Flag emoji={l.flagEmoji} height={22} />
+          { key: 'name', label: 'Til', render: (l: Language) => (
+            <div className="flex min-w-[13rem] items-center gap-3">
+              {/* Bayroq uchun qat'iy o'lchamli joy — hech qachon qisilmaydi */}
+              <span className="flex h-7 w-10 shrink-0 items-center justify-center" aria-hidden>
+                <Flag emoji={l.flagEmoji} height={20} />
+              </span>
+              <div className="min-w-0">
+                <p className={'max-w-[16rem] truncate font-semibold ' + (l.enabled ? 'text-gray-900' : 'text-gray-500')} title={l.name}>
+                  {l.name}
+                </p>
+                <p className="whitespace-nowrap text-xs text-gray-400">
+                  {formatNumber(l.courseCount ?? 0)} kurs · {formatNumber(l.lessonCount ?? 0)} dars
+                </p>
+              </div>
+            </div>
           )},
-          { key: 'name', label: 'Nomi', render: (l: Language) => (
-            <span className="block max-w-[14rem] truncate font-medium" title={l.name}>{l.name}</span>
+          { key: 'cover', label: 'Karta', width: '84px', render: (l: Language) => (
+            <MediaCell
+              kind="card"
+              url={fileUrl(l.coverImage ?? undefined)}
+              onClick={() => setCardId(l.id)}
+              title={l.coverImage ? "Til kartasini o'zgartirish" : 'Karta sozlash'}
+              ariaLabel={`${l.name} — ${l.coverImage ? "til kartasini o'zgartirish" : 'til kartasini sozlash'}`}
+            />
           )},
-          { key: 'cover', label: 'Karta', render: (l: Language) => (
-            l.coverImage ? (
-              <button
-                type="button"
-                onClick={() => setCardId(l.id)}
-                title="Til kartasini ko'rish / sozlash"
-                aria-label={`${l.name} — til kartasini ko'rish`}
-                className="block h-[22px] w-10 overflow-hidden rounded bg-gray-100 ring-1 ring-black/10 hover:ring-[var(--primary)]"
-              >
-                <img src={fileUrl(l.coverImage)} alt="" loading="lazy" className="h-full w-full object-cover" />
-              </button>
-            ) : (
-              <span className="text-xs text-gray-400">Sozlanmagan</span>
-            )
+          { key: 'background', label: 'Fon', width: '72px', render: (l: Language) => (
+            <MediaCell
+              kind="background"
+              url={fileUrl(l.backgroundImage)}
+              onClick={() => openEdit(l)}
+              title={l.backgroundImage ? "Fonni o'zgartirish" : "Fon qo'shish"}
+              ariaLabel={`${l.name} — ${l.backgroundImage ? "fonni o'zgartirish" : "fon qo'shish"}`}
+            />
           )},
-          { key: 'background', label: 'Fon', render: (l: Language) => (
-            l.backgroundImage ? (
-              <button
-                type="button"
-                onClick={() => openEdit(l)}
-                title="Fonni ko'rish / almashtirish"
-                aria-label={`${l.name} — fonni ko'rish`}
-                className="block h-10 w-[22px] overflow-hidden rounded bg-gray-100 ring-1 ring-black/10 hover:ring-[var(--primary)]"
-              >
-                <img src={fileUrl(l.backgroundImage)} alt="" loading="lazy" className="h-full w-full object-cover" />
-              </button>
-            ) : (
-              <span className="text-xs text-gray-400">Sozlanmagan</span>
-            )
-          )},
-          { key: 'courseCount', label: 'Kurslar', render: (l: Language) => (
+          { key: 'courseCount', label: 'Kurslar', width: '110px', render: (l: Language) => (
             <button
               type="button"
               onClick={() => navigate(`/admin/courses?languageId=${l.id}`)}
-              className="whitespace-nowrap text-[var(--primary)] font-medium hover:underline"
-              title="Kurslarni ko'rish"
+              className="whitespace-nowrap rounded font-medium tabular-nums text-[var(--primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/40"
+              title="Shu tildagi kurslarni ko'rish"
+              aria-label={`${l.name} — kurslarni ko'rish (${formatNumber(l.courseCount ?? 0)} ta)`}
             >
               {formatNumber(l.courseCount ?? 0)} ta
             </button>
           )},
-          { key: 'studentCount', label: "O'quvchilar", render: (l: Language) => (
-            <span className="whitespace-nowrap text-gray-700">{formatNumber(l.studentCount ?? 0)} ta</span>
+          { key: 'studentCount', label: "O'quvchilar", width: '120px', render: (l: Language) => (
+            <span className="whitespace-nowrap tabular-nums text-gray-700">{formatNumber(l.studentCount ?? 0)} ta</span>
           )},
-          { key: 'status', label: 'Holat', render: (l: Language) => (
-            <span
-              className={
-                'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ' +
-                (l.enabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500')
-              }
-            >
-              {l.enabled ? 'Yoqilgan' : "O'chirilgan"}
-            </span>
-          )},
+          { key: 'status', label: 'Holat', width: '160px', render: (l: Language) => {
+            const pending = pendingIds.has(l.id);
+            return (
+              <div className="flex items-center gap-2.5 whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() => void toggleStatus(l)}
+                  disabled={pending}
+                  role="switch"
+                  aria-checked={!!l.enabled}
+                  aria-busy={pending || undefined}
+                  aria-label={`${l.name} — ${l.enabled ? "o'chirish" : 'yoqish'}`}
+                  className={
+                    'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-wait ' +
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/40 ' +
+                    (l.enabled ? 'bg-green-500' : 'bg-gray-300')
+                  }
+                  title={l.enabled ? "O'chirish" : 'Yoqish'}
+                >
+                  <span
+                    className={
+                      'inline-block h-4 w-4 transform rounded-full bg-white transition-transform ' +
+                      (l.enabled ? 'translate-x-6' : 'translate-x-1')
+                    }
+                  />
+                </button>
+                <span className={'text-xs font-medium ' + (l.enabled ? 'text-green-700' : 'text-gray-500')}>
+                  {l.enabled ? 'Yoqilgan' : "O'chirilgan"}
+                </span>
+              </div>
+            );
+          }},
         ]}
         data={visible}
         searchValue={search}
@@ -390,58 +406,6 @@ export default function LanguagesPage() {
             })}
           </div>
         }
-        actions={(l: Language) => {
-          const pending = pendingIds.has(l.id);
-          return (
-            <div className="flex items-center justify-end gap-2">
-              {/* Holat: enable/disable switch */}
-              <button
-                type="button"
-                onClick={() => void toggleStatus(l)}
-                disabled={pending}
-                role="switch"
-                aria-checked={!!l.enabled}
-                aria-busy={pending || undefined}
-                aria-label={`${l.name} — ${l.enabled ? "o'chirish" : 'yoqish'}`}
-                className={
-                  'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-wait ' +
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/40 ' +
-                  (l.enabled ? 'bg-green-500' : 'bg-gray-300')
-                }
-                title={l.enabled ? "O'chirish" : 'Yoqish'}
-              >
-                <span
-                  className={
-                    'inline-block h-4 w-4 transform rounded-full bg-white transition-transform ' +
-                    (l.enabled ? 'translate-x-6' : 'translate-x-1')
-                  }
-                />
-              </button>
-
-              {/* Til kartasi — muqova + tavsif */}
-              <button
-                type="button"
-                onClick={() => setCardId(l.id)}
-                className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600"
-                title="Til kartasini sozlash"
-                aria-label={`${l.name} — til kartasini sozlash`}
-              >
-                <PanelTop size={16} />
-              </button>
-
-              {/* Qalamcha — tahrirlash (background + ko'rish) */}
-              <button
-                type="button"
-                onClick={() => openEdit(l)}
-                className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600"
-                title="Fonni sozlash va ko'rish"
-                aria-label={`${l.name} — fonni sozlash va ko'rish`}
-              >
-                <Pencil size={16} />
-              </button>
-            </div>
-          );
-        }}
       />
 
       {/* ── Tahrirlash modali: background + preview bir joyda ── */}
@@ -594,66 +558,55 @@ export default function LanguagesPage() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Til rangi — mobil ilovadagi LanguageUtils.gradientColors() nusxasi
-// (lib/core/utils/language_utils.dart). Tartib muhim: aniqroq kalit so'zlar oldin.
-// Mobilda ro'yxat o'zgarsa — bu yer ham yangilansin.
+// Jadvaldagi "Karta" (16:9) va "Fon" (9:16) ustunlari — har doim bosiladigan tugma.
+// O'rnatilgan bo'lsa miniatyura + hover'da qalamcha; bo'lmasa shtrixli "+" joy.
 // ─────────────────────────────────────────────────────────────
-const LANG_GRADIENTS: [string, string, string[]][] = [
-  ['#64B5F6', '#1E88E5', ['american english', 'us english', 'amerikancha ingliz']],
-  ['#4FC3F7', '#1565C0', ['english', 'ingliz', 'british', 'britaniya']],
-  ['#EF5350', '#6A0000', ['russian', 'ruscha', 'rus tili', 'russkiy', 'rus ']],
-  ['#F2994A', '#6D4C41', ['german', 'deutsch', 'nemis', 'allemand']],
-  ['#A770EF', '#4A148C', ['korean', 'koreys', 'hangul', 'hangugeo', 'кореец']],
-  ['#388E3C', '#26A69A', ['turkmen', 'türkmen', 'turkmeni', 'turkmancha']],
-  ['#E44D26', '#6D0000', ['turkish', 'türkçe', 'turkcha', 'türkiye', 'turk tili', 'turk']],
-  ['#26A69A', '#00695C', ['arabic', 'arabcha', 'arab tili', 'arabiy', 'arab ']],
-  ['#5C6BC0', '#1A237E', ['french', 'fransuz', 'français', 'francais']],
-  ['#EF5350', '#7F0000', ['chinese', 'xitoy', 'mandarin', 'zhongwen', '中文', 'putonghua']],
-  ['#66BB6A', '#1B5E20', ["o'zbek", 'uzbek', "o'zbekcha"]],
-  ['#FF7043', '#BF360C', ['spanish', 'ispan', 'español', 'espanol', 'castellano']],
-  ['#388E3C', '#B71C1C', ['italian', 'italyan', 'italiano']],
-  ['#EF5350', '#AD1457', ['japanese', 'yapon', 'nihongo', '日本語']],
-  ['#388E3C', '#1B5E20', ['portuguese', 'português', 'portugues', 'brasil', 'braziliya']],
-  ['#FF7043', '#6D4C41', ['hindi', 'hindcha', 'hindiston', 'हिन्दी']],
-  ['#388E3C', '#006064', ['persian', 'farsi', 'forscha', 'fors tili', 'فارسی', 'eron']],
-  ['#26C6DA', '#006064', ['tajik', 'tojik']],
-  ['#26A69A', '#004D40', ['kazakh', 'qozoq', 'қазақ', 'kazaxcha']],
-  ['#EF5350', '#E65100', ["qirg'iz", 'kyrgyz', 'kirg', 'кыргыз']],
-  ['#42A5F5', '#FDD835', ['ukrainian', 'ukrain', 'україн']],
-  ['#EF5350', '#6A0000', ['polish', 'polyak', 'polski']],
-  ['#1565C0', '#E53935', ['dutch', 'golland', 'niderland', 'nederlands']],
-  ['#1565C0', '#E65100', ['swedish', 'shved', 'svenska', 'sverige']],
-  ['#1565C0', '#B71C1C', ['norwegian', 'norveg', 'norsk', 'norge']],
-  ['#EF5350', '#6A0000', ['danish', 'daniya', 'dansk', 'danmark']],
-  ['#1565C0', '#0D47A1', ['finnish', 'fincha', 'suomi', 'finlyandiya']],
-  ['#1565C0', '#0D47A1', ['greek', 'yunon', 'gretsiya', 'ελληνικά']],
-  ['#1565C0', '#EF5350', ['thai', 'tailand', 'ภาษาไทย']],
-  ['#EF5350', '#6A0000', ['vietnamese', 'vyetnam', 'vietnam', 'tiếng việt']],
-  ['#EF5350', '#8D1C1C', ['indonesian', 'indoneziya', 'bahasa indonesia']],
-  ['#1565C0', '#EF5350', ['malay', 'malayziya', 'bahasa melayu', 'malaysia']],
-  ['#1565C0', '#0D47A1', ['hebrew', 'ibraniy', 'yevrey', 'עברית', 'isroil']],
-  ['#26C6DA', '#1B5E20', ['azerbaijani', 'ozarbayjon', 'azeri', 'azerbaycan', 'azərbaycanca']],
-  ['#EF5350', '#880E4F', ['georgian', 'gruzin', 'gruziya', 'ქართული']],
-  ['#EF5350', '#1565C0', ['armenian', 'arman', 'armeniya', 'հայերեն']],
-  ['#1565C0', '#E65100', ['romanian', 'ruminiya', 'română', 'roman tili']],
-  ['#EF5350', '#388E3C', ['hungarian', 'vengr', 'vengriya', 'magyar']],
-  ['#1565C0', '#EF5350', ['czech', 'chex', 'čeština', 'chexiya']],
-  ['#388E3C', '#EF5350', ['bulgarian', 'bolgar', 'bolgariya', 'български']],
-  ['#1565C0', '#EF5350', ['slovak', 'slovakiya', 'slovenčina']],
-  ['#1565C0', '#EF5350', ['croatian', 'xorvat', 'xorvatiya', 'hrvatski']],
-  ['#388E3C', '#EF5350', ['belarusian', 'belarus', 'беларускі']],
-  ['#42A5F5', '#1B5E20', ['estonian', 'estoniya', 'eesti']],
-  ['#6D1515', '#78909C', ['latvian', 'latviya', 'latviešu']],
-  ['#388E3C', '#E65100', ['lithuanian', 'litva', 'lietuvių']],
-  ['#EF5350', '#1565C0', ["mo'g'ul", 'mongolian', 'mongoliya', 'монгол']],
-];
-
-function langGradient(name?: string): [string, string] {
-  const n = (name ?? '').toLowerCase().trim();
-  for (const [from, to, keywords] of LANG_GRADIENTS) {
-    if (keywords.some((k) => n.includes(k))) return [from, to];
-  }
-  return ['#3DDC6A', '#1B8A5C'];
+function MediaCell({
+  kind, url, onClick, title, ariaLabel,
+}: {
+  kind: 'card' | 'background';
+  url?: string;
+  onClick: () => void;
+  title: string;
+  ariaLabel: string;
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const size = kind === 'card' ? 'h-[27px] w-12' : 'h-12 w-[27px]';
+  const showImg = !!url && failed !== url;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-label={ariaLabel}
+      className={
+        `group relative block ${size} shrink-0 overflow-hidden rounded-md transition ` +
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/50 ' +
+        (url
+          ? 'bg-gray-100 ring-1 ring-black/10 hover:ring-2 hover:ring-[var(--primary)]'
+          : 'border border-dashed border-gray-300 bg-gray-50 text-gray-400 hover:border-[var(--primary)] hover:bg-[var(--primary)]/5 hover:text-[var(--primary)]')
+      }
+    >
+      {url ? (
+        <>
+          {showImg ? (
+            <img src={url} alt="" loading="lazy" onError={() => setFailed(url)} className="h-full w-full object-cover" />
+          ) : (
+            <span className="flex h-full w-full items-center justify-center text-gray-400">
+              <ImageIcon size={12} />
+            </span>
+          )}
+          <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+            <Pencil size={12} className="text-white" />
+          </span>
+        </>
+      ) : (
+        <span className="flex h-full w-full items-center justify-center">
+          <Plus size={14} />
+        </span>
+      )}
+    </button>
+  );
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -926,7 +879,7 @@ function LanguageCardModal({
               description={desc.trim()}
               coverUrl={previewCover}
               courseCount={lang.courseCount ?? 0}
-              studentCount={lang.studentCount ?? 0}
+              lessonCount={lang.lessonCount ?? 0}
             />
           </div>
           <p className="mt-2 text-xs text-gray-400">Muqova bo'lmasa — til rangidagi fon va bayroq ko'rsatiladi.</p>
@@ -1005,66 +958,5 @@ function LanguageCardModal({
         </div>
       </div>
     </Modal>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────
-// Mobil ilovadagi til kartasi ko'rinishi: oq, 20px yumaloq karta,
-// tepada 16:9 muqova (yoki til rangidagi gradient + bayroq), pastda nom, tavsif, meta va "Boshlash" tugmasi.
-// ─────────────────────────────────────────────────────────────
-function LanguageCardPreview({
-  name, flagEmoji, description, coverUrl, courseCount, studentCount,
-}: {
-  name: string;
-  flagEmoji?: string;
-  description?: string;
-  coverUrl?: string;
-  courseCount: number;
-  studentCount: number;
-}) {
-  const [failed, setFailed] = useState<string | null>(null);
-  const [from, to] = langGradient(name);
-  const showImg = !!coverUrl && failed !== coverUrl;
-
-  return (
-    <div
-      className="mx-auto max-w-[354px] overflow-hidden rounded-[20px] bg-white"
-      style={{ boxShadow: '0 1px 0 rgba(31,122,85,0.04), 0 8px 24px -12px rgba(31,122,85,0.18)' }}
-    >
-      <div className="relative aspect-video w-full">
-        {showImg ? (
-          <img
-            src={coverUrl}
-            alt=""
-            onError={() => setFailed(coverUrl ?? null)}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        ) : (
-          <div
-            className="absolute inset-0 flex items-center justify-center"
-            style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
-          >
-            <Flag emoji={flagEmoji || '🌐'} height={44} />
-          </div>
-        )}
-      </div>
-      <div className="px-4 pb-3.5 pt-3">
-        <p className="line-clamp-2 text-[16.5px] font-extrabold leading-snug text-[#0F2A20]">{name}</p>
-        {description && (
-          <p className="mt-1 line-clamp-2 text-[12.5px] leading-[1.35] text-[#6E827A]">{description}</p>
-        )}
-        <div className="mt-3 flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[#6E827A]">
-            {formatNumber(courseCount)} ta kurs · {formatNumber(studentCount)} talaba
-          </span>
-          <span className="flex h-9 items-center gap-2 rounded-full bg-white py-1 pl-[15px] pr-1 shadow-[0_2px_9px_rgba(0,0,0,0.10)]">
-            <span className="text-[13px] font-bold" style={{ color: to }}>Boshlash</span>
-            <span className="flex h-7 w-7 items-center justify-center rounded-full" style={{ background: to }}>
-              <ArrowRight size={15} className="text-white" />
-            </span>
-          </span>
-        </div>
-      </div>
-    </div>
   );
 }
