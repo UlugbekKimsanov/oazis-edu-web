@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Pencil, Image as ImageIcon, ZoomIn, ZoomOut, ChevronLeft, ArrowRight, Lock, RefreshCw, AlertTriangle,
+  PanelTop, Trash2,
 } from 'lucide-react';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
@@ -77,6 +78,9 @@ export default function LanguagesPage() {
   const [bgBusy, setBgBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const closeAskingRef = useRef(false);
+
+  // Til kartasi (muqova + tavsif) modali
+  const [cardId, setCardId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     const id = ++requestId.current;
@@ -240,6 +244,13 @@ export default function LanguagesPage() {
   const disabledCount = languages.length - enabledCount;
   const editLang = editId == null ? null : languages.find((l) => l.id === editId) ?? null;
   const editCourses = editLang ? courses.filter((c) => c.languageId === editLang.id) : [];
+  const cardLang = cardId == null ? null : languages.find((l) => l.id === cardId) ?? null;
+
+  // Karta modalidagi o'zgarish — faqat muqova va tavsif olinadi
+  // (javobda courseCount/studentCount hisoblanmagan bo'lishi mumkin).
+  const applyCardUpdate = (langId: number, patch: Pick<Language, 'coverImage' | 'description'>) => {
+    setLanguages((prev) => prev.map((l) => (l.id === langId ? { ...l, ...patch } : l)));
+  };
 
   const query = search.trim().toLowerCase();
   const visible = languages.filter((l) => {
@@ -258,7 +269,7 @@ export default function LanguagesPage() {
     <div>
       <PageHeader
         title="Tillar"
-        description="Tillarni yoqish/o'chirish va til sahifasi fonini sozlash. Mobil ilovada faqat yoqilgan tillar ko'rinadi."
+        description="Tillarni yoqish/o'chirish, til kartasi (muqova, tavsif) va til sahifasi fonini sozlash. Mobil ilovada faqat yoqilgan tillar ko'rinadi."
         actions={
           <>
             {!error && languages.length > 0 && (
@@ -282,6 +293,21 @@ export default function LanguagesPage() {
           )},
           { key: 'name', label: 'Nomi', render: (l: Language) => (
             <span className="block max-w-[14rem] truncate font-medium" title={l.name}>{l.name}</span>
+          )},
+          { key: 'cover', label: 'Karta', render: (l: Language) => (
+            l.coverImage ? (
+              <button
+                type="button"
+                onClick={() => setCardId(l.id)}
+                title="Til kartasini ko'rish / sozlash"
+                aria-label={`${l.name} — til kartasini ko'rish`}
+                className="block h-[22px] w-10 overflow-hidden rounded bg-gray-100 ring-1 ring-black/10 hover:ring-[var(--primary)]"
+              >
+                <img src={fileUrl(l.coverImage)} alt="" loading="lazy" className="h-full w-full object-cover" />
+              </button>
+            ) : (
+              <span className="text-xs text-gray-400">Sozlanmagan</span>
+            )
           )},
           { key: 'background', label: 'Fon', render: (l: Language) => (
             l.backgroundImage ? (
@@ -383,6 +409,17 @@ export default function LanguagesPage() {
                     (l.enabled ? 'translate-x-6' : 'translate-x-1')
                   }
                 />
+              </button>
+
+              {/* Til kartasi — muqova + tavsif */}
+              <button
+                type="button"
+                onClick={() => setCardId(l.id)}
+                className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600"
+                title="Til kartasini sozlash"
+                aria-label={`${l.name} — til kartasini sozlash`}
+              >
+                <PanelTop size={16} />
               </button>
 
               {/* Qalamcha — tahrirlash (background + ko'rish) */}
@@ -535,6 +572,16 @@ export default function LanguagesPage() {
           </div>
         )}
       </Modal>
+
+      {/* ── Til kartasi modali: muqova + tavsif + jonli ko'rinish ── */}
+      {cardLang && (
+        <LanguageCardModal
+          key={cardLang.id}
+          lang={cardLang}
+          onClose={() => setCardId(null)}
+          onUpdated={applyCardUpdate}
+        />
+      )}
     </div>
   );
 }
@@ -710,5 +757,307 @@ function LanguagePagePreview({
         )}
       </div>
     </>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Til kartasi modali — mobil ilovadagi til kartasining 16:9 muqovasi va qisqa tavsifi.
+// Kurs kartasidagi muqova UX'i (CoursesPage) bilan bir xil: tanlash → preview → Saqlash.
+// ─────────────────────────────────────────────────────────────
+const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const COVER_MAX_BYTES = 5 * 1024 * 1024;
+const DESC_MAX = 300;
+
+function LanguageCardModal({
+  lang, onClose, onUpdated,
+}: {
+  lang: Language;
+  onClose: () => void;
+  onUpdated: (langId: number, patch: Pick<Language, 'coverImage' | 'description'>) => void;
+}) {
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null); // tanlangan (hali saqlanmagan) rasm
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [desc, setDesc] = useState(lang.description ?? '');
+  const [descBusy, setDescBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const closeAskingRef = useRef(false);
+
+  useEffect(() => {
+    if (!coverUrl) return;
+    return () => URL.revokeObjectURL(coverUrl);
+  }, [coverUrl]);
+
+  const busy = coverBusy || removing || descBusy;
+  const savedDesc = lang.description ?? '';
+  const descDirty = desc.trim() !== savedDesc.trim();
+
+  const requestClose = async () => {
+    if (busy || closeAskingRef.current) return;
+    if (coverFile || descDirty) {
+      closeAskingRef.current = true;
+      const ok = await confirmDialog({
+        title: "O'zgarishlar saqlanmagan",
+        message: coverFile && descDirty
+          ? 'Tanlangan muqova va tavsifdagi o\'zgarishlar saqlanmaydi. Yopilsinmi?'
+          : coverFile
+            ? 'Tanlangan muqova rasmi saqlanmaydi. Yopilsinmi?'
+            : 'Tavsifdagi o\'zgarishlar saqlanmaydi. Yopilsinmi?',
+        confirmText: 'Yopish',
+        danger: true,
+      });
+      closeAskingRef.current = false;
+      if (!ok) return;
+    }
+    onClose();
+  };
+
+  const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    if (!COVER_TYPES.includes(f.type)) {
+      toast.error('Faqat JPG, PNG yoki WebP rasm tanlang.');
+      return;
+    }
+    if (f.size > COVER_MAX_BYTES) {
+      toast.error(`Rasm hajmi juda katta (${formatBytes(f.size)}). Eng ko'pi ${formatBytes(COVER_MAX_BYTES)}.`);
+      return;
+    }
+    setCoverFile(f);
+    setCoverUrl(URL.createObjectURL(f));
+  };
+
+  const cancelCover = () => {
+    setCoverFile(null);
+    setCoverUrl(null);
+  };
+
+  const saveCover = async () => {
+    if (!coverFile || busy) return;
+    setCoverBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', coverFile);
+      const res = await api.post(`/admin/languages/${lang.id}/upload-cover`, fd);
+      const updated: Language | undefined = res.data?.data ?? res.data;
+      onUpdated(lang.id, { coverImage: updated?.coverImage ?? null, description: lang.description });
+      setCoverFile(null);
+      setCoverUrl(null);
+      toast.success('Muqova saqlandi');
+    } catch (err) {
+      // Tanlangan rasm joyida qoladi — qayta urinish mumkin
+      toast.error(apiErrorMessage(err, "Muqovani yuklab bo'lmadi."));
+    } finally {
+      setCoverBusy(false);
+    }
+  };
+
+  const removeCover = async () => {
+    if (!lang.coverImage || busy) return;
+    const ok = await confirmDialog({
+      title: 'Muqova rasmi olib tashlansinmi?',
+      message: `«${lang.name}» tilining muqova rasmi serverdan o'chiriladi va til kartasida til rangidagi fon va bayroq ko'rsatiladi.`,
+      confirmText: 'Olib tashlash',
+      danger: true,
+    });
+    if (!ok) return;
+    setRemoving(true);
+    try {
+      await api.delete(`/admin/languages/${lang.id}/cover`);
+      onUpdated(lang.id, { coverImage: null, description: lang.description });
+      toast.success('Muqova rasmi olib tashlandi');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Muqovani olib tashlab bo'lmadi. Qayta urinib ko'ring."));
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  const saveDesc = async () => {
+    if (!descDirty || busy) return;
+    setDescBusy(true);
+    try {
+      const res = await api.patch(`/admin/languages/${lang.id}/description`, { description: desc.trim() });
+      const updated: Language | undefined = res.data?.data ?? res.data;
+      const next = updated && 'description' in updated ? (updated.description ?? null) : (desc.trim() || null);
+      onUpdated(lang.id, { coverImage: lang.coverImage, description: next });
+      setDesc(next ?? '');
+      toast.success(next ? 'Tavsif saqlandi' : 'Tavsif olib tashlandi');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, "Tavsifni saqlab bo'lmadi."));
+    } finally {
+      setDescBusy(false);
+    }
+  };
+
+  const previewCover = coverUrl || fileUrl(lang.coverImage ?? undefined);
+
+  return (
+    <Modal
+      open
+      onClose={() => void requestClose()}
+      title={`Til kartasi — ${lang.name}`}
+      maxWidth="max-w-lg"
+      closeDisabled={busy}
+    >
+      <div className="space-y-5">
+        {!lang.enabled && (
+          <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-500">
+            Bu til hozir o'chirilgan — mobil ilovada ko'rinmaydi. Karta til yoqilgach ishlatiladi.
+          </p>
+        )}
+
+        {/* Mobil ilovadagi til kartasi — jonli ko'rinish */}
+        <div>
+          <p className="mb-2 text-sm font-medium text-gray-700">Mobil ilovada ko'rinishi</p>
+          <div className="rounded-2xl bg-[#E8F5EE] p-[18px]">
+            <LanguageCardPreview
+              name={lang.name}
+              flagEmoji={lang.flagEmoji}
+              description={desc.trim()}
+              coverUrl={previewCover}
+              courseCount={lang.courseCount ?? 0}
+              studentCount={lang.studentCount ?? 0}
+            />
+          </div>
+          <p className="mt-2 text-xs text-gray-400">Muqova bo'lmasa — til rangidagi fon va bayroq ko'rsatiladi.</p>
+        </div>
+
+        {/* Muqova boshqaruvi */}
+        <div className="border-t border-gray-100 pt-4">
+          <p className="mb-2 text-sm font-medium text-gray-700">Muqova rasmi</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {coverFile ? (
+              <div className="min-w-0 text-xs">
+                <p className="truncate font-medium text-gray-700" title={coverFile.name}>{coverFile.name}</p>
+                <p className="text-gray-400">{formatBytes(coverFile.size)} — hali saqlanmagan</p>
+              </div>
+            ) : (
+              <p className="text-xs text-gray-400">
+                JPG, PNG yoki WebP · 1280×720 (16:9) · eng ko'pi {formatBytes(COVER_MAX_BYTES)}
+              </p>
+            )}
+            {coverFile ? (
+              <div className="ml-auto flex items-center gap-2">
+                <Button variant="secondary" onClick={cancelCover} disabled={coverBusy}>Bekor qilish</Button>
+                <Button onClick={() => void saveCover()} loading={coverBusy} disabled={busy && !coverBusy}>
+                  {coverBusy ? 'Saqlanmoqda…' : 'Saqlash'}
+                </Button>
+              </div>
+            ) : (
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {lang.coverImage && (
+                  <Button variant="danger" onClick={() => void removeCover()} loading={removing} disabled={busy && !removing}>
+                    {!removing && <Trash2 size={15} />} Muqovani olib tashlash
+                  </Button>
+                )}
+                <Button onClick={() => inputRef.current?.click()} disabled={busy}>
+                  <ImageIcon size={15} /> {lang.coverImage ? 'Muqovani almashtirish' : 'Muqova tanlash'}
+                </Button>
+              </div>
+            )}
+            <input
+              ref={inputRef}
+              type="file"
+              accept={COVER_TYPES.join(',')}
+              className="hidden"
+              aria-label="Muqova rasmi"
+              onChange={onPick}
+            />
+          </div>
+        </div>
+
+        {/* Tavsif */}
+        <div className="border-t border-gray-100 pt-4">
+          <label htmlFor="lang-card-desc" className="mb-2 block text-sm font-medium text-gray-700">Qisqa tavsif</label>
+          <textarea
+            id="lang-card-desc"
+            value={desc}
+            onChange={(e) => setDesc(e.target.value.slice(0, DESC_MAX))}
+            maxLength={DESC_MAX}
+            rows={3}
+            disabled={descBusy}
+            placeholder="Masalan: Noldan boshlab erkin muloqotgacha — grammatika, so'z boyligi va talaffuz."
+            className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 disabled:bg-gray-50"
+          />
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+            <span className={'text-xs ' + (desc.length >= DESC_MAX ? 'text-amber-600' : 'text-gray-400')}>
+              {desc.length} / {DESC_MAX} · bo'sh qoldirilsa tavsif ko'rsatilmaydi
+            </span>
+            <div className="ml-auto flex items-center gap-2">
+              {descDirty && (
+                <Button variant="secondary" onClick={() => setDesc(savedDesc)} disabled={descBusy}>Bekor qilish</Button>
+              )}
+              <Button onClick={() => void saveDesc()} loading={descBusy} disabled={!descDirty || (busy && !descBusy)}>
+                {descBusy ? 'Saqlanmoqda…' : 'Tavsifni saqlash'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Mobil ilovadagi til kartasi ko'rinishi: oq, 20px yumaloq karta,
+// tepada 16:9 muqova (yoki til rangidagi gradient + bayroq), pastda nom, tavsif, meta va "Boshlash" tugmasi.
+// ─────────────────────────────────────────────────────────────
+function LanguageCardPreview({
+  name, flagEmoji, description, coverUrl, courseCount, studentCount,
+}: {
+  name: string;
+  flagEmoji?: string;
+  description?: string;
+  coverUrl?: string;
+  courseCount: number;
+  studentCount: number;
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const [from, to] = langGradient(name);
+  const showImg = !!coverUrl && failed !== coverUrl;
+
+  return (
+    <div
+      className="mx-auto max-w-[354px] overflow-hidden rounded-[20px] bg-white"
+      style={{ boxShadow: '0 1px 0 rgba(31,122,85,0.04), 0 8px 24px -12px rgba(31,122,85,0.18)' }}
+    >
+      <div className="relative aspect-video w-full">
+        {showImg ? (
+          <img
+            src={coverUrl}
+            alt=""
+            onError={() => setFailed(coverUrl ?? null)}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        ) : (
+          <div
+            className="absolute inset-0 flex items-center justify-center"
+            style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}
+          >
+            <Flag emoji={flagEmoji || '🌐'} height={44} />
+          </div>
+        )}
+      </div>
+      <div className="px-4 pb-3.5 pt-3">
+        <p className="line-clamp-2 text-[16.5px] font-extrabold leading-snug text-[#0F2A20]">{name}</p>
+        {description && (
+          <p className="mt-1 line-clamp-2 text-[12.5px] leading-[1.35] text-[#6E827A]">{description}</p>
+        )}
+        <div className="mt-3 flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[#6E827A]">
+            {formatNumber(courseCount)} ta kurs · {formatNumber(studentCount)} talaba
+          </span>
+          <span className="flex h-9 items-center gap-2 rounded-full bg-white py-1 pl-[15px] pr-1 shadow-[0_2px_9px_rgba(0,0,0,0.10)]">
+            <span className="text-[13px] font-bold" style={{ color: to }}>Boshlash</span>
+            <span className="flex h-7 w-7 items-center justify-center rounded-full" style={{ background: to }}>
+              <ArrowRight size={15} className="text-white" />
+            </span>
+          </span>
+        </div>
+      </div>
+    </div>
   );
 }

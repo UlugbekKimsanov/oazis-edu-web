@@ -18,9 +18,12 @@ export interface User {
 export interface Language {
   id: number;
   name: string;
-  description?: string;
+  /** Til kartasidagi qisqa tavsif (eng ko'pi 300 belgi) */
+  description?: string | null;
   flagImage?: string;
   backgroundImage?: string;
+  /** Til kartasining 16:9 muqova rasmi (nisbiy yo'l — fileUrl() orqali ko'rsatiladi) */
+  coverImage?: string | null;
   flagEmoji?: string;
   enabled?: boolean;
   courseCount?: number;
