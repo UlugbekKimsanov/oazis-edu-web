@@ -9,6 +9,7 @@ import {
   Presentation,
   RefreshCw,
   Trash2,
+  Upload,
   Users,
   Video,
 } from 'lucide-react';
@@ -29,7 +30,7 @@ import {
   unwrapList,
   type MasterclassFilter,
 } from '../../lib/masterclass';
-import api from '../../lib/api';
+import api, { fileUrl } from '../../lib/api';
 import { apiErrorMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import { confirmDialog, toast } from '../../stores/ui-store';
@@ -62,6 +63,9 @@ const inputCls = (invalid?: boolean) =>
     ? 'border-red-300 focus:ring-red-200 focus:border-red-400'
     : 'border-gray-200 focus:ring-[var(--primary)]/20 focus:border-[var(--primary)]');
 
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
 const userName = (t: User) =>
   [t.firstName, t.lastName].filter(Boolean).join(' ').trim() || t.email || `#${t.id}`;
 
@@ -81,6 +85,11 @@ export default function MasterclassesPage() {
   const [form, setForm] = useState<McForm>(EMPTY_FORM);
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
+  // Ustoz rasmi: yangi tanlangan fayl (+ lokal preview) yoki olib tashlash so'rovi
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoRemove, setPhotoRemove] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   // Yozuv havolasi
   const [recItem, setRecItem] = useState<Masterclass | null>(null);
@@ -145,6 +154,42 @@ export default function MasterclassesPage() {
     [items, filter],
   );
 
+  // Lokal preview URL'ini almashtirilganda/yopilganda bo'shatish
+  useEffect(() => () => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+  }, [photoPreview]);
+
+  const resetPhoto = () => {
+    setPhotoFile(null);
+    setPhotoPreview(null);
+    setPhotoRemove(false);
+    if (photoInputRef.current) photoInputRef.current.value = '';
+  };
+
+  const pickPhoto = (file: File | null | undefined) => {
+    if (photoInputRef.current) photoInputRef.current.value = '';
+    if (!file) return;
+    if (!PHOTO_TYPES.includes(file.type)) {
+      toast.error('Faqat JPG, PNG yoki WebP rasm tanlang');
+      return;
+    }
+    if (file.size > PHOTO_MAX_BYTES) {
+      toast.error('Rasm hajmi 5 MB dan oshmasligi kerak');
+      return;
+    }
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
+    setPhotoRemove(false);
+  };
+
+  const removePhoto = () => {
+    setPhotoFile(null);
+    setPhotoPreview(null);
+    if (photoInputRef.current) photoInputRef.current.value = '';
+    // Serverdagi rasm faqat saqlashda o'chiriladi
+    setPhotoRemove(!!editItem?.teacherAvatarUrl);
+  };
+
   /** Bitta masterklassni javobdagi yangi holat bilan almashtiradi */
   const replaceItem = (data: unknown) => {
     const mc = unwrapItem<Masterclass>(data);
@@ -156,6 +201,7 @@ export default function MasterclassesPage() {
     setEditItem(null);
     setForm(EMPTY_FORM);
     setErrors({});
+    resetPhoto();
     setFormOpen(true);
   };
 
@@ -171,12 +217,14 @@ export default function MasterclassesPage() {
       durationMinutes: String(mc.durationMinutes ?? 60),
     });
     setErrors({});
+    resetPhoto();
     setFormOpen(true);
   };
 
   const closeForm = () => {
     if (saving) return;
     setFormOpen(false);
+    resetPhoto();
   };
 
   const patchForm = (p: Partial<McForm>) => setForm((f) => ({ ...f, ...p }));
@@ -204,22 +252,47 @@ export default function MasterclassesPage() {
     };
 
     setSaving(true);
+    let savedId: number | null;
     try {
       if (editItem) {
         const r = await api.put(`/admin/masterclasses/${editItem.id}`, body);
         replaceItem(r.data);
-        toast.success('Masterklass saqlandi');
+        savedId = editItem.id;
       } else {
-        await api.post('/admin/masterclasses', body);
-        toast.success('Masterklass yaratildi');
+        const r = await api.post('/admin/masterclasses', body);
+        savedId = unwrapItem<Masterclass>(r.data)?.id ?? null;
       }
-      setFormOpen(false);
-      void load(true);
     } catch (err) {
       toast.error(apiErrorMessage(err, "Saqlab bo'lmadi."));
-    } finally {
       setSaving(false);
+      return;
     }
+
+    // Asosiy ma'lumot saqlandi — endi ustoz rasmi (xato bo'lsa masterklass baribir saqlangan)
+    let photoError: string | null = null;
+    if (savedId && (photoFile || photoRemove)) {
+      try {
+        if (photoFile) {
+          const fd = new FormData();
+          fd.append('file', photoFile);
+          const r = await api.post(`/admin/masterclasses/${savedId}/photo`, fd);
+          replaceItem(r.data);
+        } else {
+          const r = await api.delete(`/admin/masterclasses/${savedId}/photo`);
+          replaceItem(r.data);
+        }
+      } catch (err) {
+        photoError = apiErrorMessage(err, "Ustoz rasmini saqlab bo'lmadi.");
+      }
+    }
+
+    const savedMsg = editItem ? 'Masterklass saqlandi' : 'Masterklass yaratildi';
+    if (photoError) toast.error(`${savedMsg}, lekin rasm saqlanmadi: ${photoError}`);
+    else toast.success(savedMsg);
+    setSaving(false);
+    setFormOpen(false);
+    resetPhoto();
+    void load(true);
   };
 
   // ---------- Amallar ----------
@@ -338,6 +411,8 @@ export default function MasterclassesPage() {
   };
 
   const selectedTeacher = teachers.find((t) => t.id === form.teacherId);
+  const currentPhoto = photoPreview ?? (photoRemove ? null : editItem?.teacherAvatarUrl ? fileUrl(editItem.teacherAvatarUrl) : null);
+  const photoInitial = ((selectedTeacher ? userName(selectedTeacher) : form.teacherName).trim().charAt(0) || '?').toUpperCase();
 
   return (
     <div>
@@ -578,6 +653,52 @@ export default function MasterclassesPage() {
                 className={inputCls() + ' disabled:bg-gray-50 disabled:text-gray-400'}
                 placeholder={form.teacherId ? 'Ro\'yxatdan tanlangan' : 'Masalan: Madina Karimova'}
               />
+            </div>
+          </div>
+
+          <div>
+            <span className="mb-1 block text-sm font-medium text-gray-700">Ustoz rasmi</span>
+            <div className="flex items-center gap-4">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-gray-200 bg-[var(--primary-light)] text-xl font-semibold text-[var(--primary)]">
+                {currentPhoto ? (
+                  <img src={currentPhoto} alt="Ustoz rasmi" className="h-full w-full object-cover" />
+                ) : (
+                  <span aria-hidden>{photoInitial}</span>
+                )}
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    ref={photoInputRef}
+                    id="mc-photo"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => pickPhoto(e.target.files?.[0])}
+                  />
+                  <Button size="sm" variant="secondary" onClick={() => photoInputRef.current?.click()} disabled={saving}>
+                    <Upload size={13} /> {currentPhoto ? 'Almashtirish' : 'Rasm tanlash'}
+                  </Button>
+                  {currentPhoto && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={removePhoto}
+                      disabled={saving}
+                      className="text-red-600 hover:bg-red-50"
+                    >
+                      <Trash2 size={13} /> Olib tashlash
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-gray-500">
+                  {photoFile
+                    ? `${photoFile.name} — saqlashda yuklanadi`
+                    : photoRemove
+                      ? "Rasm saqlashda olib tashlanadi"
+                      : 'JPG, PNG yoki WebP, 5 MB gacha. Ustoz akkauntining avataridan ustun turadi.'}
+                </p>
+              </div>
             </div>
           </div>
 
