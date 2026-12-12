@@ -84,3 +84,67 @@ export function langGradient(name?: string): [string, string] {
   }
   return ['#3DDC6A', '#1B8A5C'];
 }
+
+// ─────────────────────────────────────────────────────────────
+// Til mavzu rangi (themeColor, "#RRGGBB") — rang tanlagich va preview uchun.
+// ─────────────────────────────────────────────────────────────
+export const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+
+/** Mobil ilovaning standart (yashil) rangi — BubbleBackButton va h.k. */
+export const DEFAULT_ACCENT = '#2E9E6E';
+
+export interface Rgb { r: number; g: number; b: number }
+export interface Hsv { h: number; s: number; v: number } // h: 0–360, s/v: 0–1
+
+export function normalizeHex(input: string): string | null {
+  let s = input.trim();
+  if (!s.startsWith('#')) s = '#' + s;
+  if (/^#[0-9A-Fa-f]{3}$/.test(s)) s = '#' + s.slice(1).split('').map((c) => c + c).join('');
+  return HEX_RE.test(s) ? s.toUpperCase() : null;
+}
+
+export function hexToRgb(hex: string): Rgb {
+  const n = parseInt(hex.slice(1), 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+export function rgbToHex({ r, g, b }: Rgb): string {
+  const p = (x: number) => Math.round(Math.min(255, Math.max(0, x))).toString(16).padStart(2, '0');
+  return ('#' + p(r) + p(g) + p(b)).toUpperCase();
+}
+
+export function hsvToRgb({ h, s, v }: Hsv): Rgb {
+  const c = v * s;
+  const hh = ((h % 360) + 360) % 360 / 60;
+  const x = c * (1 - Math.abs((hh % 2) - 1));
+  const [r1, g1, b1] =
+    hh < 1 ? [c, x, 0] : hh < 2 ? [x, c, 0] : hh < 3 ? [0, c, x]
+      : hh < 4 ? [0, x, c] : hh < 5 ? [x, 0, c] : [c, 0, x];
+  const m = v - c;
+  return { r: (r1 + m) * 255, g: (g1 + m) * 255, b: (b1 + m) * 255 };
+}
+
+export function rgbToHsv({ r, g, b }: Rgb): Hsv {
+  const rn = r / 255, gn = g / 255, bn = b / 255;
+  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === rn) h = 60 * (((gn - bn) / d) % 6);
+    else if (max === gn) h = 60 * ((bn - rn) / d + 2);
+    else h = 60 * ((rn - gn) / d + 4);
+  }
+  return { h: (h + 360) % 360, s: max === 0 ? 0 : d / max, v: max };
+}
+
+/** Rangni oq bilan aralashtiradi (amount: 0 — o'zi, 1 — oq). */
+export function tint(hex: string, amount: number): string {
+  const { r, g, b } = hexToRgb(hex);
+  return rgbToHex({ r: r + (255 - r) * amount, g: g + (255 - g) * amount, b: b + (255 - b) * amount });
+}
+
+/** Kurs kartasi gradienti: themeColor bo'lsa och tus → rangning o'zi, bo'lmasa til nomi bo'yicha. */
+export function themeGradient(themeColor: string | null | undefined, langName?: string): [string, string] {
+  if (themeColor && HEX_RE.test(themeColor)) return [tint(themeColor, 0.35), themeColor];
+  return langGradient(langName);
+}

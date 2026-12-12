@@ -24,6 +24,8 @@ export interface Language {
   backgroundImage?: string;
   /** Til kartasining 16:9 muqova rasmi (nisbiy yo'l — fileUrl() orqali ko'rsatiladi) */
   coverImage?: string | null;
+  /** Til mavzu rangi "#RRGGBB" (null — standart ko'rinish) */
+  themeColor?: string | null;
   flagEmoji?: string;
   enabled?: boolean;
   courseCount?: number;

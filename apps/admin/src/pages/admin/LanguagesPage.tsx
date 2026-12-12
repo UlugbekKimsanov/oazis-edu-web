@@ -17,7 +17,8 @@ import { confirmDialog, toast } from '../../stores/ui-store';
 import type { Language, Course } from '../../lib/types';
 import LanguagesPageBackgroundCard from './LanguagesPageBackgroundCard';
 import { LanguageCardPreview } from './languagePreview';
-import { PHONE_H, PHONE_W, formatBytes, langGradient } from './languagePreviewUtils';
+import LanguageThemeColorModal from './LanguageThemeColorModal';
+import { HEX_RE, PHONE_H, PHONE_W, formatBytes, langGradient } from './languagePreviewUtils';
 
 type StatusFilter = 'all' | 'enabled' | 'disabled';
 
@@ -76,6 +77,9 @@ export default function LanguagesPage() {
 
   // Til kartasi (muqova + tavsif) modali
   const [cardId, setCardId] = useState<number | null>(null);
+
+  // Til mavzu rangi modali
+  const [colorId, setColorId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     const id = ++requestId.current;
@@ -240,6 +244,11 @@ export default function LanguagesPage() {
   const editLang = editId == null ? null : languages.find((l) => l.id === editId) ?? null;
   const editCourses = editLang ? courses.filter((c) => c.languageId === editLang.id) : [];
   const cardLang = cardId == null ? null : languages.find((l) => l.id === cardId) ?? null;
+  const colorLang = colorId == null ? null : languages.find((l) => l.id === colorId) ?? null;
+
+  const applyThemeColor = (langId: number, themeColor: string | null) => {
+    setLanguages((prev) => prev.map((l) => (l.id === langId ? { ...l, themeColor } : l)));
+  };
 
   // Karta modalidagi o'zgarish — faqat muqova va tavsif olinadi
   // (javobda courseCount/studentCount hisoblanmagan bo'lishi mumkin).
@@ -315,6 +324,13 @@ export default function LanguagesPage() {
               onClick={() => openEdit(l)}
               title={l.backgroundImage ? "Fonni o'zgartirish" : "Fon qo'shish"}
               ariaLabel={`${l.name} — ${l.backgroundImage ? "fonni o'zgartirish" : "fon qo'shish"}`}
+            />
+          )},
+          { key: 'themeColor', label: 'Rang', width: '96px', render: (l: Language) => (
+            <ColorCell
+              color={l.themeColor}
+              onClick={() => setColorId(l.id)}
+              ariaLabel={`${l.name} — til rangini ${l.themeColor ? "o'zgartirish" : 'sozlash'}`}
             />
           )},
           { key: 'courseCount', label: 'Kurslar', width: '110px', render: (l: Language) => (
@@ -553,6 +569,17 @@ export default function LanguagesPage() {
           onUpdated={applyCardUpdate}
         />
       )}
+
+      {/* ── Til rangi modali ── */}
+      {colorLang && (
+        <LanguageThemeColorModal
+          key={colorLang.id}
+          lang={colorLang}
+          courses={courses.filter((c) => c.languageId === colorLang.id)}
+          onClose={() => setColorId(null)}
+          onUpdated={applyThemeColor}
+        />
+      )}
     </div>
   );
 }
@@ -603,6 +630,33 @@ function MediaCell({
       ) : (
         <span className="flex h-full w-full items-center justify-center">
           <Plus size={14} />
+        </span>
+      )}
+    </button>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Jadvaldagi "Rang" ustuni — dumaloq rang namunasi yoki shtrixli "Standart" chip.
+// ─────────────────────────────────────────────────────────────
+function ColorCell({ color, onClick, ariaLabel }: { color?: string | null; onClick: () => void; ariaLabel: string }) {
+  const valid = !!color && HEX_RE.test(color);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={valid ? `${color!.toUpperCase()} — o'zgartirish` : 'Rang tanlash'}
+      aria-label={ariaLabel}
+      className="group flex items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/50"
+    >
+      {valid ? (
+        <span
+          className="block h-7 w-7 rounded-full ring-1 ring-black/10 transition group-hover:ring-2 group-hover:ring-[var(--primary)]"
+          style={{ background: color! }}
+        />
+      ) : (
+        <span className="whitespace-nowrap rounded-full border border-dashed border-gray-300 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-500 transition group-hover:border-[var(--primary)] group-hover:text-[var(--primary)]">
+          Standart
         </span>
       )}
     </button>
